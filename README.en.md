@@ -1,55 +1,94 @@
-# SuperWiki
+<div align="center">
 
-**The Dedicated Product Knowledge Base & Multimodal RAG Foundation for Foreign Trade**
+<h1>SuperWiki</h1>
 
-[简体中文](README.md) | [English](README.en.md)
+<p><strong>The Dedicated Product Knowledge Base & Multimodal RAG Foundation for Foreign Trade</strong></p>
+
+<p>
+  <a href="https://github.com/fleixweb/superwiki/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/fleixweb/superwiki/ci.yml?branch=master&label=Core%20CI&style=flat-square" alt="Core CI" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-blue?style=flat-square" alt="License" />
+  </a>
+  <img src="https://img.shields.io/badge/Desktop-Windows%20%7C%20macOS-0f172a?style=flat-square" alt="Desktop Platforms" />
+  <img src="https://img.shields.io/badge/AI%20Protocol-MCP%20Ready-16a34a?style=flat-square" alt="MCP Ready" />
+</p>
+
+<p>
+  <a href="README.md">简体中文</a> · <strong>English</strong>
+</p>
+
+<p>
+  <a href="#why-superwiki">Why SuperWiki</a> ·
+  <a href="#how-it-works">How It Works</a> ·
+  <a href="#what-ai-gets-directly">What AI Gets</a> ·
+  <a href="#editions--commercial-licensing">Licensing</a> ·
+  <a href="#author--contact">Contact</a>
+</p>
+
+</div>
+
+---
+
+> [!NOTE]
+> Whether you are a manufacturer, an integrated factory-and-trading business, a trading company, or an independent export SOHO, you already have years of PDF catalogs, Excel spec sheets, product photos, and product web pages. **SuperWiki turns human-oriented files into a structured, human-verified multimodal product knowledge base that AI can reliably understand and call.**
 
 ---
 
 ## Why SuperWiki?
 
-Whether you are a manufacturer, an integrated factory-and-trading business, a trading company, or an independent export SOHO, you already know your products inside out — and you have years of PDF catalogs, Excel spec sheets, product photos, and web pages on hand. Yet when you ask AI to help with daily export work, two problems immediately show up:
+You already know your products inside out — the bottleneck appears when you ask AI to help with outreach, buyer replies, or website support:
 
-### 1. Why Do AI-Written Cold Emails & Inquiry Replies Always Sound Like Generic Templates?
-Almost every export professional has seen AI produce the same hollow lines:
-> *"We are a professional manufacturer with high quality, competitive price, and fast delivery..."*
-
-It is not that AI cannot write — it is that **AI has no reliable access to your actual product facts**. Without verified product data, AI falls back to clichés, invents specs, or leaves blanks that force you back into digging through PDFs and spreadsheets manually.
-
-### 2. Why Does AI Still Misread Files Even When You Upload PDFs or Spreadsheets?
-Feeding raw catalogs directly to AI or relying on literal keyword matching breaks down quickly:
-- **Keyword search misses real buyer intent**: A buyer asks for *"outdoor coastal use"*, while your Chinese sheet says "316 stainless steel / IP68 / salt-spray resistant". Literal keyword search misses the match — **AI semantic understanding** combined with structured specs is required to connect real-world scenarios to the right models.
-- **Long catalogs, tables, images, and relations get mixed up**: Raw PDFs and multi-model spreadsheets easily cause AI to confuse neighboring models, drop table columns, or lose track of which accessories, certifications, and images belong to which product version.
+| Daily Export Scenario | Generic AI / Literal Document Search | Powered by SuperWiki |
+| --- | --- | --- |
+| **Cold Emails & Buyer Replies** | Repeats *"high quality, competitive price, fast delivery"* templates; guesses specs or leaves blanks you have to fix manually | AI reads your verified models, specs, certifications, lead times, and use cases to draft **specific, credible outreach & replies** |
+| **AI Model Lookup & Understanding** | Literal keyword search misses real intent (e.g. buyer asks *"outdoor coastal use"* while your sheet says "316 stainless / IP68"); raw PDFs mix up models | **Structured spec filters + AI semantic understanding + product knowledge graph** connect buyer scenarios to exact models across languages |
+| **Accessories & Full Solutions** | Raw text chunks lose track of which accessory fits which machine or certification | Models `Product -> Accessory -> Compatible Device -> Certification -> Scenario` as a unified **product knowledge graph** |
+| **Accuracy & Governance** | Drafts and outdated catalogs collide; risk of unauthorized edits or price promises | **Human review required before publishing**; AI edit proposals generate diff previews; drafts only — never auto-sends sales emails |
 
 ---
 
-## What AI Gets Directly Once Connected to SuperWiki
+## How It Works
 
-SuperWiki turns your existing PDF catalogs, Excel sheets, web pages, and product photos into a human-verified product knowledge base and multimodal RAG foundation. When you use Codex, Claude, Gemini, dsh, or an independent website assistant, AI can accurately retrieve:
+```mermaid
+flowchart LR
+    A["Existing Product Files<br/>PDF Manuals · Excel/CSV · Photos · Web"] --> B["Multimodal Parsing<br/>Text · Spec Tables · Images · Relations"]
+    B --> C["Human Review & Publish<br/>7 Export Groups · 53 Fields + Custom"]
+    C --> D["Multimodal Product Knowledge Base<br/>Snapshots · Hybrid Search · Graph"]
+    D --> E["AI Terminals (MCP / API)<br/>Codex · Claude · Gemini · dsh"]
+    D --> F["Export Website AI Assistant<br/>24/7 Q&A · Handoff · Inquiry Alerts"]
+```
 
-- **Verified Product Identity**: Multilingual names, model numbers, SKUs, series, and variant groups.
-- **Comparable Technical Specs**: Materials, dimensions, weights, multi-model parameter tables, test conditions, and automatically normalized units (`g/kg`, `mm/inch`, `W/kW`).
-- **Compliance & Commercial Readiness**: Certifications (CE, UL, RoHS, etc.), applicable standards, HS codes, MOQ, lead time, and OEM/ODM customization capabilities.
-- **Complete Packaging & Logistics**: Packaging methods, pcs per carton, inner/outer carton dimensions, net/gross weight, palletization, and container loading.
-- **Sales Knowledge & Product Relations**: Key selling points, target industries, application scenarios, FAQs, compatible accessories, and alternatives.
+---
 
-With confirmed facts in hand, AI can draft **specific, credible outreach emails, buyer replies, side-by-side comparisons, and quotation prep sheets** grounded in your real catalog.
+## What AI Gets Directly
+
+Once connected to SuperWiki, your AI tools retrieve verified product facts on demand:
+
+| Dimension | Verified Data Available to AI |
+| --- | --- |
+| **Product Identity** | Multilingual names, aliases, model numbers, SKUs, categories, brands, series, and variant groups |
+| **Specs & Performance** | Materials, colors, dimensions, weights, multi-model spec tables, test conditions, and normalized units (`g/kg`, `mm/inch`, `W/kW`) |
+| **Compliance & Commercial** | Certifications (CE, UL, RoHS, etc.), standards, HS codes, target markets, MOQ, lead time, and OEM/ODM capabilities |
+| **Packaging & Logistics** | Packaging methods, pcs per carton, inner/outer carton dimensions, net/gross weight, pallets, and container loading |
+| **Sales Knowledge & Relations** | Key selling points, application scenarios, target industries, FAQs, compatible accessories, and alternatives |
 
 ---
 
 ## Key Capabilities
 
-- **Foreign-Trade Field System + Unlimited Custom Fields**: Built-in 7 export groups and 53 common fields, with effortless custom field creation, multilingual content storage, and standard unit conversion.
-- **Multimodal Parsing & Product Knowledge Graph**: Unifies text, complex parameter tables, product images, and relational graphs (`Model -> Accessory -> Compatible Device -> Certification -> Scenario`) so AI can answer both single-item specs and full-solution recommendations.
-- **Composable RAG Retrieval & AI Workflows**: Combines structured filtering, full-text tokenization, model substring lookup, vector search, and graph relations — shipping with ready-to-use export workflows and evolving toward visual workflow orchestration.
-- **Human-in-the-Loop Governance**: Every imported candidate requires your review before publishing; AI-proposed edits generate diff previews and never overwrite published versions without your confirmation. SuperWiki drafts content for you and never sends unsolicited sales emails.
-- **Local-First Desktop Experience**: Runs locally on Windows and macOS so your product data and media stay on your own computer.
+- **Foreign-Trade Field System + Unlimited Custom Fields**: Built-in 7 export groups and 53 common fields, with effortless custom field creation, multilingual storage, and automatic unit conversion.
+- **Multimodal Parsing & Product Knowledge Graph**: Unifies text, complex parameter tables, product images, and relational graphs so AI handles both single-item lookups and accessory recommendations.
+- **Composable RAG Retrieval & AI Workflows**: Combines structured filtering, full-text tokenization, model substring lookup, vector search, and graph relations with ready-to-use export workflows.
+- **Local-First Desktop Experience**: Runs locally on Windows and macOS — manage your product catalog and images on your own machine with zero server setup.
 
 ---
 
 ## Editions & Commercial Licensing
 
-SuperWiki is released under the **[PolyForm Noncommercial License 1.0.0](LICENSE)**: **source-available, free for noncommercial use; commercial use requires a separate commercial license**.
+> [!IMPORTANT]
+> SuperWiki is released under the **[PolyForm Noncommercial License 1.0.0](LICENSE)**: **source-available, free for noncommercial use; commercial use requires a separate commercial license**.
 
 | Edition | Intended Use | Availability |
 | --- | --- | --- |
@@ -60,9 +99,11 @@ SuperWiki is released under the **[PolyForm Noncommercial License 1.0.0](LICENSE
 
 ## Author & Contact
 
-- **Author / Copyright Holder**: Fleix
-- **Commercial Licensing, Deployment & Inquiries**: `45186482@qq.com`
-- **Official Repository**: https://github.com/fleixweb/superwiki
+| Item | Details |
+| --- | --- |
+| **Author / Copyright Holder** | Fleix |
+| **Commercial Team Edition & Deployment** | `45186482@qq.com` |
+| **Official Repository** | https://github.com/fleixweb/superwiki |
 
 ---
 
@@ -109,8 +150,4 @@ pnpm --filter @superwiki/web dev
 
 ## Legal & Compliance
 
-- [LICENSE](LICENSE) — PolyForm Noncommercial License 1.0.0
-- [NOTICE](NOTICE) — Copyright & Attribution Notice (Bilingual)
-- [Terms of Use / 使用条款](docs/TERMS.md)
-- [Privacy Policy / 隐私政策](docs/PRIVACY.md)
-- [Third-Party Licenses / 第三方依赖许可证清单](docs/THIRD-PARTY-LICENSES.md)
+[LICENSE](LICENSE) · [NOTICE (Bilingual)](NOTICE) · [Terms of Use / 使用条款](docs/TERMS.md) · [Privacy Policy / 隐私政策](docs/PRIVACY.md) · [Third-Party Licenses / 第三方许可证清单](docs/THIRD-PARTY-LICENSES.md)
