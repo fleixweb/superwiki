@@ -1,23 +1,25 @@
-# Third-Party Licenses
+# 第三方依赖许可证清单 / Third-Party Licenses
 
-最后更新：2026-12-03（阶段 0 退出基线，由 `scripts/check_licenses.py` 自动扫描 + 人工复核生成）
+最后更新 / Last updated: 2026-12-04
 
-本文档记录 SuperWiki 引入的所有第三方代码依赖、二进制运行时、解析组件、数据库扩展、前端组件及外部服务条款。
+本文档记录 SuperWiki 引入的所有第三方代码依赖、二进制运行时、解析组件、数据库扩展、前端组件及外部服务条款。  
+This document lists third-party software dependencies, binary runtimes, parsers, database extensions, frontend/desktop libraries, and external services used by SuperWiki.
 
-> **合规红线**：严禁引入未获商业授权的 `GPL`、`AGPL`（如 `PyMuPDF / fitz`）以及在静态打包形态下无法满足替换条款的 `LGPL` 依赖。每次依赖变更均由 CI 门禁 `scripts/check_licenses.py` 自动校验。
+> **合规红线 / Compliance Policy**：严禁引入未获商业授权的 `GPL`、`AGPL`（如 `PyMuPDF / fitz`）以及在静态打包形态下无法满足替换条款的 `LGPL` 依赖。每次依赖变更均由 CI 门禁 `scripts/check_licenses.py` 自动校验。  
+> Unlicensed `GPL`, `AGPL` (such as `PyMuPDF / fitz`), and statically non-replaceable `LGPL` dependencies are strictly prohibited. All dependency updates are automatically verified by `scripts/check_licenses.py` in CI.
 
-## 1. 运行时与数据库组件
+## 1. 运行时与数据库组件 / Runtimes & Database Components
 
-| 组件 | 版本基线 | 许可证 | 来源 | 分发方式 | 修改状态 |
+| 组件 / Component | 版本基线 / Version | 许可证 / License | 来源 / Source | 分发方式 / Distribution | 修改状态 / Modified |
 | --- | --- | --- | --- | --- | --- |
-| `PostgreSQL` | `16.x`（macOS Homebrew 对齐 `pgvector` 目标版本） | PostgreSQL License | https://www.postgresql.org/ | 桌面端按平台打包/下载预编译二进制；服务版由 Linux 原生安装 | 未修改 |
-| `pgvector` | `0.8.x` | PostgreSQL License | https://github.com/pgvector/pgvector | 桌面端随 PG 扩展目录分发；服务版 Linux 原生包安装 | 未修改 |
-| `python-build-standalone` | `CPython 3.12.x` | PSF-2.0 / BSD | https://github.com/astral-sh/python-build-standalone | 桌面端 Tauri `resources` 打包分发 | 未修改 |
-| `PDFium`（经 `pypdfium2` 分发） | 随 `pypdfium2 5.15.2` | BSD-3-Clause / Apache-2.0 | https://pdfium.googlesource.com/pdfium/ | 随 Python wheel 分发 | 未修改 |
+| `PostgreSQL` | `16.x` | PostgreSQL License | https://www.postgresql.org/ | Desktop prebuilt binary / Linux native | No / 未修改 |
+| `pgvector` | `0.8.x` | PostgreSQL License | https://github.com/pgvector/pgvector | Desktop extension / Linux native | No / 未修改 |
+| `python-build-standalone` | `CPython 3.12.x` | PSF-2.0 / BSD | https://github.com/astral-sh/python-build-standalone | Desktop bundled runtime | No / 未修改 |
+| `PDFium` (via `pypdfium2`) | bundled in `5.15.2` | BSD-3-Clause / Apache-2.0 | https://pdfium.googlesource.com/pdfium/ | Python wheel | No / 未修改 |
 
-## 2. Python 后端依赖（共 77 个第三方包，0 个 GPL/AGPL/LGPL）
+## 2. Python 后端依赖 / Python Backend Dependencies (77 packages, 0 GPL/AGPL/LGPL)
 
-| 组件 | 版本 | 许可证 | 状态 |
+| 组件 / Package | 版本 / Version | 许可证 / License | 状态 / Status |
 | --- | --- | --- | --- |
 | `alembic` | `1.20.1` | MIT | ok |
 | `annotated-doc` | `0.0.7` | MIT | ok |
@@ -97,20 +99,22 @@
 | `urllib3` | `2.8.0` | MIT | ok |
 | `uvicorn` | `0.55.0` | BSD-3-Clause | ok |
 
-> 注：以上为 `services/core/uv.lock` 锁定的全量直接与传递依赖（含 dev 工具 `pytest`/`ruff`）。其中 `certifi` 为 `MPL-2.0`（弱文件级许可，允许商用集成与双许可，不具备 GPL/AGPL 传染性）。
+> 注 / Note：以上为 `services/core/uv.lock` 锁定的全量直接与传递依赖（含开发工具 `pytest`/`ruff`）。其中 `certifi` 为 `MPL-2.0`（弱文件级许可，允许商用集成与双许可，不具备 GPL/AGPL 传染性）。  
+> The table above covers all locked direct and transitive dependencies in `services/core/uv.lock` (including dev tools `pytest` and `ruff`). `certifi` is licensed under `MPL-2.0` (weak file-level copyleft, compatible with commercial dual-licensing).
 
-## 3. 前端与桌面端依赖
+## 3. 前端与桌面端依赖 / Frontend & Desktop Dependencies
 
-| 组件 | 版本 | 许可证 | 来源 | 修改状态 | 备注 |
+| 组件 / Component | 版本 / Version | 许可证 / License | 来源 / Source | 修改状态 / Modified | 备注 / Notes |
 | --- | --- | --- | --- | --- | --- |
-| `react` / `react-dom` | `19.x` | MIT | https://react.dev/ | 未修改 | `apps/web` 核心 UI 框架 |
-| `@tanstack/react-query` | `5.x` | MIT | https://tanstack.com/query | 未修改 | 服务端查询缓存 |
-| `lucide-react` | `0.468.x` | ISC | https://lucide.dev/ | 未修改 | UI 图标库 |
-| `vite` / `@vitejs/plugin-react` | `6.x` / `4.x` | MIT | https://vite.dev/ | 未修改 | 构建工具（开发依赖） |
-| `typescript` | `5.7.x` | Apache-2.0 | https://www.typescriptlang.org/ | 未修改 | 类型检查（开发依赖） |
-| `tauri` / `tauri-build` | `2.x` | Apache-2.0 OR MIT | https://tauri.app/ | 未修改 | `apps/desktop` 桌面应用壳 |
-| `serde` / `serde_json` / `rand` | `1.x` / `0.8.x` | Apache-2.0 OR MIT | https://crates.io/ | 未修改 | `apps/desktop` 序列化与安全随机数 |
+| `react` / `react-dom` | `19.x` | MIT | https://react.dev/ | No / 未修改 | `apps/web` UI framework |
+| `@tanstack/react-query` | `5.x` | MIT | https://tanstack.com/query | No / 未修改 | Server query cache |
+| `lucide-react` | `0.468.x` | ISC | https://lucide.dev/ | No / 未修改 | UI icon set |
+| `vite` / `@vitejs/plugin-react` | `6.x` / `4.x` | MIT | https://vite.dev/ | No / 未修改 | Build tool (dev) |
+| `typescript` | `5.7.x` | Apache-2.0 | https://www.typescriptlang.org/ | No / 未修改 | Type checking (dev) |
+| `tauri` / `tauri-build` | `2.x` | Apache-2.0 OR MIT | https://tauri.app/ | No / 未修改 | `apps/desktop` shell |
+| `serde` / `serde_json` / `rand` | `1.x` / `0.8.x` | Apache-2.0 OR MIT | https://crates.io/ | No / 未修改 | `apps/desktop` runtime utilities |
 
-## 4. 外部模型与服务
+## 4. 外部模型与服务 / External Models & Services
 
-用户或自托管部署方自行配置的外部 LLM / Vision / Embedding / Reranker API 与 SMTP 服务，其数据隐私与服务条款由对应服务提供商和用户自行承担，不受 SuperWiki 许可证覆盖。
+用户或部署方自行配置的外部 LLM / Vision / Embedding / Reranker API 与 SMTP 服务，其数据隐私与服务条款由对应服务提供商和用户自行承担，不受 SuperWiki 许可证覆盖。  
+External LLM, Vision, Embedding, Reranker APIs, and SMTP services configured by users or deployment operators remain governed by their respective providers' terms and privacy policies, and are not covered by the SuperWiki license.
