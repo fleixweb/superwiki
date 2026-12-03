@@ -1,0 +1,229 @@
+export interface FieldDefinitionItem {
+  id: string;
+  field_key: string;
+  definition_version: number;
+  group_key: string;
+  value_type: string;
+  lifecycle: string;
+  label_i18n: Record<string, string>;
+  standard_unit: string | null;
+  capabilities: Record<string, unknown>;
+  sort_order: number;
+}
+
+export interface ProductListItem {
+  product_id: string;
+  product_code: string | null;
+  current_published_version_id: string | null;
+  latest_version_id: string | null;
+  latest_version_number: number;
+  latest_status: string | null;
+  display_name: string;
+  model_code: string | null;
+  updated_at: string;
+}
+
+export interface ImportJobItem {
+  import_job_id: string;
+  source_type: string;
+  source_label: string;
+  status: string;
+  parser_version: string;
+  retry_count: number;
+  error_code: string | null;
+  created_at: string;
+}
+
+export interface ImportCandidateItem {
+  candidate_id: string;
+  display_name: string;
+  model_code: string | null;
+  fields: Array<{ field_key: string; value: unknown; unit?: string | null; confidence?: number }>;
+  source_locator: Record<string, unknown>;
+  confidence: number | null;
+  review_status: string;
+  target_product_id: string | null;
+  target_version_id: string | null;
+}
+
+export interface ProposalItem {
+  proposal_id: string;
+  product_id: string;
+  base_version_id: string;
+  summary: string;
+  status: string;
+  content_hash: string;
+  diff_preview: Array<{
+    field_key: string;
+    change_type: string;
+    before: unknown;
+    after: unknown;
+    unit?: string | null;
+  }>;
+  created_at: string;
+}
+
+export interface AuditLogItem {
+  id: string;
+  occurred_at: string;
+  actor_type: string;
+  resource_type: string;
+  resource_id: string | null;
+  action: string;
+  outcome: string;
+  error_code: string | null;
+}
+
+export interface SearchResponse {
+  items: Array<{
+    product_id: string;
+    product_version_id: string;
+    version_number: number;
+    display_name: string;
+    model_code: string | null;
+    is_published: boolean;
+    score: number;
+    matched_blocks: Array<{ block_type: string; snippet: string; source: string; score: number }>;
+    matched_relations: Array<{ subject_id: string; predicate: string; object_id: string }>;
+  }>;
+  total: number;
+  strategy_used: string;
+}
+
+export interface WorkflowResponse {
+  workflow_key: string;
+  output_mode: string;
+  is_draft: boolean;
+  answer_type: string;
+  content: string;
+  citations: Array<{
+    product_id: string;
+    product_version_id: string;
+    product_name: string;
+    model_code: string | null;
+  }>;
+}
+
+const TOKEN_STORAGE_KEY = "superwiki_admin_token";
+const BASE_URL_STORAGE_KEY = "superwiki_api_base_url";
+
+export function getApiConfig(): { baseUrl: string; token: string } {
+  return {
+    baseUrl: localStorage.getItem(BASE_URL_STORAGE_KEY) || "",
+    token: localStorage.getItem(TOKEN_STORAGE_KEY) || "",
+  };
+}
+
+export function setApiConfig(baseUrl: string, token: string): void {
+  localStorage.setItem(BASE_URL_STORAGE_KEY, baseUrl.replace(/\/$/, ""));
+  localStorage.setItem(TOKEN_STORAGE_KEY, token.trim());
+}
+
+export interface DesktopRuntimeInfo {
+  api_base_url: string;
+  local_admin_token: string;
+  pg_port: number;
+  api_port: number;
+  data_dir: string;
+  managed_pg_started: boolean;
+  managed_api_started: boolean;
+  status_note: string;
+}
+
+export async function detectDesktopRuntime(): Promise<DesktopRuntimeInfo | null> {
+  const win = window as unknown as {
+    __TAURI_INTERNALS__?: {
+      invoke: (cmd: string, args?: Record<string, unknown>) => Promise<DesktopRuntimeInfo>;
+    };
+  };
+  if (!win.__TAURI_INTERNALS__?.invoke) {
+    return null;
+  }
+  try {
+    const info = await win.__TAURI_INTERNALS__.invoke("get_local_runtime_info");
+    setApiConfig(info.api_base_url, info.local_admin_token);
+    return info;
+  } catch {
+    return null;
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const { baseUrl, token } = getApiConfig();
+  const headers = new Headers(init.headers);
+  if (token) {
+    if (token.startsWith("sw_adm_")) {
+      headers.set("Authorization", `Bearer ${token}`);
+    } else {
+      headers.set("X-Local-Admin-Token", token);
+    }
+  }
+  if (!(init.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const res = await fetch(`${baseUrl}${path}`, { ...init, headers });
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    try {
+      const err = (await res.json()) as { code?: string; message?: string };
+      message = err.code ? `[${err.code}] ${err.message || message}` : err.message || message;
+    } catch {
+      // ignore non-json error body
+    }
+    throw new Error(message);
+  }
+  return (await res.json()) as T;
+}
+
+export const api = {
+  healthz: () => request<{ status: string; version: string }>("/healthz"),
+  listFields: () => request<FieldDefinitionItem[]>("/api/v1/admin/fields"),
+  createField: (payload: Record<string, unknown>) =>
+    request<FieldDefinitionItem>("/api/v1/admin/fields", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listProducts: () => request<ProductListItem[]>("/api/v1/admin/products"),
+  createProduct: (payload: Record<string, unknown>) =>
+    request<{ product_id: string; version_id: string }>("/api/v1/admin/products", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  publishVersion: (productId: string, versionId: string) =>
+    request(`/api/v1/admin/products/${productId}/versions/${versionId}/publish`, {
+      method: "POST",
+    }),
+  listImports: () => request<ImportJobItem[]>("/api/v1/admin/imports"),
+  uploadImport: (file: File, sourceType: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<{ import_job_id: string; task_id: string }>(
+      `/api/v1/admin/imports?source_type=${encodeURIComponent(sourceType)}`,
+      { method: "POST", body: form },
+    );
+  },
+  listCandidates: (jobId: string) =>
+    request<ImportCandidateItem[]>(`/api/v1/admin/imports/${jobId}/candidates`),
+  reviewCandidate: (jobId: string, payload: Record<string, unknown>) =>
+    request(`/api/v1/admin/imports/${jobId}/review`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteImportSource: (jobId: string) =>
+    request(`/api/v1/admin/imports/${jobId}/source`, { method: "DELETE" }),
+  listProposals: () => request<ProposalItem[]>("/api/v1/admin/proposals"),
+  confirmProposal: (proposalId: string) =>
+    request(`/api/v1/admin/proposals/${proposalId}/confirm`, { method: "POST" }),
+  search: (query: string) =>
+    request<SearchResponse>("/api/v1/admin/search", {
+      method: "POST",
+      body: JSON.stringify({ query, strategy: "hybrid_default", top_k: 10 }),
+    }),
+  runWorkflow: (workflowKey: string, query: string) =>
+    request<WorkflowResponse>(`/api/v1/admin/workflows/${workflowKey}/run`, {
+      method: "POST",
+      body: JSON.stringify({ query, top_k: 5 }),
+    }),
+  listAuditLogs: () => request<AuditLogItem[]>("/api/v1/admin/audit-logs"),
+};

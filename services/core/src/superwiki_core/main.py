@@ -1,0 +1,64 @@
+from __future__ import annotations
+
+import uuid
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from superwiki_core.api.admin import router as admin_router
+from superwiki_core.api.agent import router as agent_router
+from superwiki_core.application.auth import AuthError
+from superwiki_core.application.errors import DomainServiceError
+
+app = FastAPI(
+    title="SuperWiki Core API",
+    version="0.1.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+        "tauri://localhost",
+        "http://tauri.localhost",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.exception_handler(AuthError)
+async def auth_error_handler(_request: Request, exc: AuthError) -> JSONResponse:
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "code": exc.code,
+            "message": exc.message,
+            "request_id": str(uuid.uuid4()),
+        },
+    )
+
+
+@app.exception_handler(DomainServiceError)
+async def domain_error_handler(_request: Request, exc: DomainServiceError) -> JSONResponse:
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "code": exc.code,
+            "message": exc.message,
+            "request_id": str(uuid.uuid4()),
+            "details": exc.details,
+        },
+    )
+
+
+app.include_router(admin_router)
+app.include_router(agent_router)
+
+
+@app.get("/healthz")
+async def healthz() -> dict[str, str]:
+    return {"status": "ok", "service": "superwiki-core", "version": "0.1.0"}

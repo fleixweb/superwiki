@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from mcp.server.mcpserver import MCPServer
+
+from superwiki_core.application.auth import ActorContext
+from superwiki_core.application.importing import push_external_import_candidates
+from superwiki_core.application.products import get_published_product_detail
+from superwiki_core.application.proposals import create_change_proposal
+from superwiki_core.application.retrieval import (
+    compare_published_products,
+    match_customer_requirements,
+    unified_search,
+)
+from superwiki_core.application.workflows import run_preset_workflow
+from superwiki_core.infrastructure.db.session import async_session_factory
+
+mcp = MCPServer("SuperWiki")
+
+
+def _default_local_agent_actor() -> ActorContext:
+    return ActorContext(
+        actor_type="agent",
+        allowed_scopes={"actions": ["read_products", "propose_changes", "push_import_candidates"]},
+    )
+
+
+@mcp.tool()
+async def search_products(query: str, strategy: str = "hybrid_default", top_k: int = 10) -> dict[str, Any]:
+    """Search published SuperWiki products using unified hybrid retrieval."""
+    async with async_session_factory() as session:
+        return await unified_search(session, query=query, strategy=strategy, top_k=top_k)
+
+
+@mcp.tool()
+async def get_product(product_id: str, version_id: str | None = None) -> dict[str, Any]:
+    """Get published product fields, schema snapshot, and metadata (never exposes drafts)."""
+    async with async_session_factory() as session:
+        return await get_published_product_detail(
+            session,
+            product_id=uuid.UUID(product_id),
+            version_id=uuid.UUID(version_id) if version_id else None,
+        )
+
+
+@mcp.tool()
+async def compare_products(product_ids: list[str], field_keys: list[str] | None = None) -> dict[str, Any]:
+    """Compare published products with explicit unit conversion and missing-field semantics."""
+    async with async_session_factory() as session:
+        return await compare_published_products(
+            session,
+            product_ids=[uuid.UUID(pid) for pid in product_ids],
+            field_keys=field_keys,
+        )
+
+
+@mcp.tool()
+async def match_requirements(conditions: list[dict[str, Any]], top_k: int = 10) -> dict[str, Any]:
+    """Match published products against customer requirements (matched/unmatched/unknown)."""
+    async with async_session_factory() as session:
+        return await match_customer_requirements(session, conditions=conditions, top_k=top_k)
+
+
+@mcp.tool()
+async def run_workflow(workflow_key: str, query: str, top_k: int = 5) -> dict[str, Any]:
+    """Run a preset RAG workflow grounded strictly in published product knowledge."""
+    actor = _default_local_agent_actor()
+    async with async_session_factory() as session:
+        res = await run_preset_workflow(
+            session,
+            actor=actor,
+            workflow_key=workflow_key,
+            query=query,
+            top_k=top_k,
+        )
+        await session.commit()
+        return res
+
+
+@mcp.tool()
+async def push_import_candidates(
+    source_label: str,
+    products: list[dict[str, Any]],
+    source_type: str = "codex_skill",
+    idempotency_key: str | None = None,
+) -> dict[str, Any]:
+    """Push structured product candidates (e.g., from Codex/dsh vision) into admin review queue."""
+    actor = _default_local_agent_actor()
+    async with async_session_factory() as session:
+        job, cands, created = await push_external_import_candidates(
+            session,
+            actor=actor,
+            source_type=source_type,
+            source_label=source_label,
+            products=products,
+            idempotency_key=idempotency_key,
+        )
+        await session.commit()
+        return {
+            "import_job_id": str(job.id),
+            "status": job.status,
+            "created_new": created,
+            "candidate_ids": [str(c.id) for c in cands],
+        }
+
+
+@mcp.tool()
+async def create_proposal(
+    product_id: str,
+    base_version_id: str,
+    summary: str,
+    proposed_changes: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Create an immutable product change proposal for admin review (cannot self-publish)."""
+    actor = _default_local_agent_actor()
+    async with async_session_factory() as session:
+        prop = await create_change_proposal(
+            session,
+            actor=actor,
+            product_id=uuid.UUID(product_id),
+            base_version_id=uuid.UUID(base_version_id),
+            summary=summary,
+            proposed_changes=proposed_changes,
+        )
+        await session.commit()
+        return {
+            "proposal_id": str(prop.id),
+            "content_hash": prop.content_hash,
+            "status": prop.status,
+            "diff_preview": prop.diff_preview_jsonb,
+        }
+
+
+if __name__ == "__main__":
+    mcp.run()

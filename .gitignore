@@ -1,0 +1,54 @@
+# Local Planning & Internal Notes (kept locally only, never pushed to public repo)
+planning/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+*.egg-info/
+
+# Node / Frontend
+node_modules/
+.pnpm-store/
+apps/*/dist/
+apps/*/build/
+.vite/
+coverage/
+
+# Rust / Tauri
+target/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+
+# Local Data & Test Artifacts
+data/
+storage/
+pgdata/
+*.sqlite
+*.db
+*.log
+tmp/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
