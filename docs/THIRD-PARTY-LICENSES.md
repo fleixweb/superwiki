@@ -2,11 +2,8 @@
 
 最后更新 / Last updated: 2026-12-04
 
-本文档记录 SuperWiki 引入的所有第三方代码依赖、二进制运行时、解析组件、数据库扩展、前端组件及外部服务条款。  
-This document lists third-party software dependencies, binary runtimes, parsers, database extensions, frontend/desktop libraries, and external services used by SuperWiki.
-
-> **合规红线 / Compliance Policy**：严禁引入未获商业授权的 `GPL`、`AGPL`（如 `PyMuPDF / fitz`）以及在静态打包形态下无法满足替换条款的 `LGPL` 依赖。每次依赖变更均由 CI 门禁 `scripts/check_licenses.py` 自动校验。  
-> Unlicensed `GPL`, `AGPL` (such as `PyMuPDF / fitz`), and statically non-replaceable `LGPL` dependencies are strictly prohibited. All dependency updates are automatically verified by `scripts/check_licenses.py` in CI.
+本文档列出 SuperWiki 使用的第三方软件依赖、运行时组件、前端/桌面端库及外部服务条款，所有第三方组件均保留其各自原版权与许可证。  
+This document lists third-party software dependencies, runtime components, frontend/desktop libraries, and external services used by SuperWiki. All third-party components remain subject to their respective copyrights and licenses.
 
 ## 1. 运行时与数据库组件 / Runtimes & Database Components
 
@@ -17,7 +14,7 @@ This document lists third-party software dependencies, binary runtimes, parsers,
 | `python-build-standalone` | `CPython 3.12.x` | PSF-2.0 / BSD | https://github.com/astral-sh/python-build-standalone | Desktop bundled runtime | No / 未修改 |
 | `PDFium` (via `pypdfium2`) | bundled in `5.15.2` | BSD-3-Clause / Apache-2.0 | https://pdfium.googlesource.com/pdfium/ | Python wheel | No / 未修改 |
 
-## 2. Python 后端依赖 / Python Backend Dependencies (77 packages, 0 GPL/AGPL/LGPL)
+## 2. Python 后端依赖 / Python Backend Dependencies
 
 | 组件 / Package | 版本 / Version | 许可证 / License | 状态 / Status |
 | --- | --- | --- | --- |
