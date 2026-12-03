@@ -12,7 +12,7 @@
 4. **AI、MCP 与对外输出边界**：AI、MCP、RAG 工作流及 API 集成可生成草稿、检索结果、产品比较、需求匹配与产品修改提案，但不独立确认事实、不自动向海外客户发送销售邮件或 WhatsApp、不自动发布营销页面或对外传输内部产品知识。
 5. **第三方服务责任**：用户须自行遵守所接入模型服务商、MCP 客户端、浏览器、网站、数据来源、进出口法规、隐私合规及客户/供应商保密义务的相关条款。
 6. **免责声明**：在法律允许的最大范围内，SuperWiki 按“现状（as-is）”提供，不保证解析、OCR、图片提取、索引、检索、翻译、RAG 回答、产品匹配或生成内容的完整性、准确性、时效性或对特定交易的适用性。
-7. **商业授权与联系**：有关商业授权或本条款的咨询，请通过官方仓库（https://github.com/fleixweb/superwiki）公布的联系方式联系版权持有人 Fleix。
+7. **商业授权与联系**：有关商业授权或本条款的咨询，请联系版权持有人 **Fleix**（邮箱：`45186482@qq.com`，官方仓库：https://github.com/fleixweb/superwiki）。
 
 > 如中英文版本存在理解差异，以英文正文及根目录 `LICENSE` 文件为准。
 
@@ -26,4 +26,4 @@
 4. **AI, MCP & Outbound Boundaries**: AI, MCP, RAG workflows, and API integrations may generate drafts, search results, product comparisons, matches, and proposed product changes. They do not independently confirm facts, send sales emails or WhatsApp messages, publish web content, or transfer internal product knowledge to overseas customers.
 5. **Third-Party Terms & Compliance**: The user remains responsible for model-provider terms, MCP-client terms, browser terms, website terms, external data rights, export and import rules, privacy obligations, and customer or supplier confidentiality duties.
 6. **Disclaimer of Warranty**: SuperWiki is provided as-is to the extent permitted by law. No warranty is provided that parsing, OCR, image extraction, indexing, retrieval, translation, RAG answers, product matching, or generated content is complete, accurate, current, or suitable for a particular transaction.
-7. **Commercial Licensing & Contact**: Questions about commercial licensing or these terms should be sent through the contact method published by Fleix in the official SuperWiki repository (https://github.com/fleixweb/superwiki).
+7. **Commercial Licensing & Contact**: Questions about commercial licensing or these terms should be sent to the copyright holder **Fleix** at `45186482@qq.com` (official repository: https://github.com/fleixweb/superwiki).

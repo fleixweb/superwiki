@@ -14,7 +14,7 @@
 4. **外部模型与第三方服务**：SuperWiki 不会自动将整个产品库、全部本地文件或全部产品图片发送给任何 AI 服务商。但您主动配置的外部模型、MCP 客户端、Embedding 服务、Vision/OCR 服务或 SMTP 服务可能会处理由您发送给它的数据，请自行审阅对应第三方服务的隐私条款与数据保留政策。
 5. **运行日志与审计记录**：SuperWiki 可能在本地或客户自托管存储中保留完成处理、重试、故障诊断与安全审计所必需的任务状态、错误信息及操作日志；具体保留周期由应用或部署配置控制。
 6. **无广告与不出售数据**：SuperWiki 不将用户导入的产品数据用于广告投放，也不向第三方出售用户数据。
-7. **联系方式**：有关本隐私政策的疑问，请通过官方仓库（https://github.com/fleixweb/superwiki）公布的联系方式联系 Fleix。
+7. **联系方式**：有关本隐私政策的疑问，请联系作者 **Fleix**（邮箱：`45186482@qq.com`，官方仓库：https://github.com/fleixweb/superwiki）。
 
 > 如中英文版本存在理解差异，以英文正文为准。
 
@@ -30,4 +30,4 @@
 4. **External Providers & Services**: SuperWiki does not automatically send the entire product library, all local files, or all product images to an AI provider. A connected model, MCP client, browser, embedding provider, OCR/Vision provider, or external service may process the data that the user or deployment configuration sends to it. Users must review the privacy terms and retention behavior of those services.
 5. **Logs & Audit Records**: SuperWiki may retain local task status, error information, and application logs needed to complete, retry, diagnose, and audit processing. The exact retention period is controlled by the application or deployment configuration.
 6. **No Advertising or Data Sale**: SuperWiki does not use imported product data for advertising or sell it to third parties. This statement does not change the terms of an external model, OCR, embedding, browser, storage, hosting, or website service selected by the user or deployment operator.
-7. **Contact**: Questions about this policy should be sent through the contact method published by Fleix in the official SuperWiki repository (https://github.com/fleixweb/superwiki).
+7. **Contact**: Questions about this policy should be sent to the author **Fleix** at `45186482@qq.com` (official repository: https://github.com/fleixweb/superwiki).
