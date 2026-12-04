@@ -12,12 +12,22 @@ export function ImportsReviewPage() {
   const { data: jobs = [], isLoading } = useQuery({
     queryKey: ["imports"],
     queryFn: api.listImports,
+    refetchInterval: (query) => {
+      const list = query.state.data ?? [];
+      return list.some((j) => j.status === "queued" || j.status === "processing") ? 2000 : false;
+    },
   });
+
+  const selectedJob = jobs.find((j) => j.import_job_id === selectedJobId) ?? null;
 
   const { data: candidates = [] } = useQuery({
     queryKey: ["candidates", selectedJobId],
     queryFn: () => api.listCandidates(selectedJobId!),
     enabled: !!selectedJobId,
+    refetchInterval:
+      selectedJob && (selectedJob.status === "queued" || selectedJob.status === "processing")
+        ? 2000
+        : false,
   });
 
   const uploadMutation = useMutation({
@@ -161,7 +171,16 @@ export function ImportsReviewPage() {
           <h3 className="card-title" style={{ marginBottom: 10 }}>
             候选审核工作台（批次：{selectedJobId}）
           </h3>
-          {candidates.length === 0 && <div className="muted">当前批次暂无候选或仍在异步解析中。</div>}
+          {candidates.length === 0 &&
+            (selectedJob && (selectedJob.status === "queued" || selectedJob.status === "processing") ? (
+              <div className="muted">正在异步解析中，每 2 秒自动刷新进度...</div>
+            ) : (
+              <div className="badge-amber" style={{ padding: 10, borderRadius: 6, fontSize: 13 }}>
+                该批次已解析完成，但未提取到可读文本或表格（常见于<strong>纯图片/扫描版 PDF 画册</strong>）。
+                建议直接把这份 PDF 交给你的 Claude / Codex / Gemini 识图，并通过「检索与 MCP 设置」里的本地 MCP（
+                <code>list_fields</code> → <code>push_import_candidates</code>）提取后推入此审核队列。
+              </div>
+            ))}
           {candidates.map((c) => (
             <div
               key={c.candidate_id}
