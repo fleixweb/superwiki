@@ -102,7 +102,7 @@ export function FieldCatalogPage() {
     <div>
       <div className="card-header">
         <div>
-          <h2 style={{ margin: 0 }}>七组外贸字段目录（继承 Superwork 53 项 + 任意自定义）</h2>
+          <h2 style={{ margin: 0 }}>七组外贸字段目录（内置 53 项常用字段 + 任意自定义）</h2>
           <div className="muted">
             不同外贸品类可按需勾选字段，也可随时新增专属字段；不兼容类型变更会自动生成新版本，不破坏历史产品。
           </div>
