@@ -5,6 +5,7 @@ import gc
 import hashlib
 import math
 import os
+import threading
 import time
 from collections.abc import Callable
 from typing import Any, Protocol
@@ -115,6 +116,7 @@ class IdleReleasingLocalOnnxEmbeddingProvider:
         self._custom_loader = loader
         self._model: Any | None = None
         self._last_used_monotonic: float = 0.0
+        self._model_lock = threading.Lock()
 
     @property
     def dimensions(self) -> int:
@@ -125,40 +127,48 @@ class IdleReleasingLocalOnnxEmbeddingProvider:
         return self._model is not None
 
     def _ensure_loaded(self) -> Any:
-        if self._model is None:
-            if self._custom_loader is not None:
-                self._model = self._custom_loader()
-            else:
-                if self._hf_endpoint:
-                    os.environ.setdefault("HF_ENDPOINT", self._hf_endpoint)
-                try:
-                    from fastembed import TextEmbedding  # type: ignore[import-not-found]
-                except ImportError as exc:
-                    raise RuntimeError(
-                        "Local ONNX embedding requires optional dependency 'fastembed' (Apache-2.0)."
-                    ) from exc
-                self._model = TextEmbedding(
-                    model_name=self._model_name,
-                    cache_dir=self._cache_dir,
-                )
-        self._last_used_monotonic = time.monotonic()
-        return self._model
+        with self._model_lock:
+            if self._model is None:
+                if self._custom_loader is not None:
+                    self._model = self._custom_loader()
+                else:
+                    if self._hf_endpoint:
+                        os.environ.setdefault("HF_ENDPOINT", self._hf_endpoint)
+                    try:
+                        from fastembed import TextEmbedding  # type: ignore[import-not-found]
+                    except ImportError as exc:
+                        raise RuntimeError(
+                            "Local ONNX embedding requires optional dependency 'fastembed' (Apache-2.0)."
+                        ) from exc
+                    self._model = TextEmbedding(
+                        model_name=self._model_name,
+                        cache_dir=self._cache_dir,
+                    )
+            self._last_used_monotonic = time.monotonic()
+            return self._model
 
     def release_if_idle(self, now: float | None = None) -> bool:
         """Unload model from memory if idle longer than `idle_ttl_seconds`."""
-        if self._model is None:
+        # The idle sweep runs on the event loop; never wait for a model download.
+        if not self._model_lock.acquire(blocking=False):
             return False
-        ts = now if now is not None else time.monotonic()
-        if ts - self._last_used_monotonic >= self._idle_ttl_seconds:
-            self._model = None
-            gc.collect()
-            return True
-        return False
+        try:
+            if self._model is None:
+                return False
+            ts = now if now is not None else time.monotonic()
+            if ts - self._last_used_monotonic >= self._idle_ttl_seconds:
+                self._model = None
+                gc.collect()
+                return True
+            return False
+        finally:
+            self._model_lock.release()
 
     def unload(self) -> None:
-        if self._model is not None:
-            self._model = None
-            gc.collect()
+        with self._model_lock:
+            if self._model is not None:
+                self._model = None
+                gc.collect()
 
     async def embed_texts(self, texts: list[str]) -> list[list[float]]:
         if not texts:
@@ -166,7 +176,6 @@ class IdleReleasingLocalOnnxEmbeddingProvider:
 
         def _run_embed() -> list[list[float]]:
             model = self._ensure_loaded()
-            self._last_used_monotonic = time.monotonic()
             raw_vecs = list(model.embed(texts))
             return [[float(x) for x in vec] for vec in raw_vecs]
 

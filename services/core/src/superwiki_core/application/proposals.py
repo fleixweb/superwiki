@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from copy import deepcopy
 from typing import Any
 
 from sqlalchemy import select
@@ -13,6 +14,7 @@ from superwiki_core.application.fields import get_latest_field_definition
 from superwiki_core.application.products import (
     _upsert_field_values_for_version,
     build_schema_snapshot_for_version,
+    get_published_product_detail,
     get_version_fields_map,
     next_version_number,
     sync_version_header_from_fields,
@@ -44,6 +46,8 @@ async def create_change_proposal(
         raise DomainServiceError("SCOPE_DENIED", "Widget credentials cannot submit product proposals.", status_code=403)
     if actor.actor_type == "agent" and not actor.can_perform("propose_changes"):
         raise DomainServiceError("SCOPE_DENIED", "Agent credential lacks 'propose_changes' scope.", status_code=403)
+    if not actor.check_product_scope(product_id):
+        raise DomainServiceError("SCOPE_DENIED", "Product is outside credential scope.", status_code=403)
 
     product = await session.get(Product, product_id)
     if product is None or product.is_deleted:
@@ -65,6 +69,13 @@ async def create_change_proposal(
         field_def = await get_latest_field_definition(session, field_key)
         if field_def is None:
             raise DomainServiceError("FIELD_NOT_FOUND", f"Unknown field_key '{field_key}'.", status_code=422)
+        if (
+            actor.actor_type == "agent"
+            and (field_def.capabilities_jsonb or {}).get("visibility") == "internal_only"
+        ):
+            raise DomainServiceError(
+                "SCOPE_DENIED", "Agents cannot propose changes to internal fields.", status_code=403
+            )
         if action == "set":
             allowed_opts = (
                 {opt["option_key"] for opt in field_def.options_jsonb if "option_key" in opt}
@@ -82,7 +93,13 @@ async def create_change_proposal(
             except FieldValidationError as exc:
                 raise DomainServiceError("FIELD_VALIDATION_ERROR", f"Field '{field_key}': {exc}", status_code=422) from exc
 
-    current_fields = await get_version_fields_map(session, base_version_id)
+    if actor.actor_type == "agent":
+        detail = await get_published_product_detail(
+            session, product_id=product_id, version_id=base_version_id, audience="external"
+        )
+        current_fields = detail["fields"]
+    else:
+        current_fields = await get_version_fields_map(session, base_version_id)
     diff_preview = build_diff_preview(current_fields, proposed_changes)
     content_hash = compute_proposal_content_hash(str(product_id), str(base_version_id), proposed_changes)
 
@@ -253,7 +270,7 @@ async def confirm_proposal_and_publish(
                 object_type=rel.object_type,
                 status=rel.status,
                 confidence=rel.confidence,
-                evidence_jsonb=dict(rel.evidence_jsonb) if rel.evidence_jsonb else {},
+                properties_jsonb=deepcopy(rel.properties_jsonb or {}),
             )
         )
 

@@ -125,6 +125,8 @@ async def submit_proposal(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_agent_actor)],
 ) -> dict[str, Any]:
+    if not actor.check_product_scope(payload.product_id):
+        raise DomainServiceError("SCOPE_DENIED", "Product is outside credential scope.", status_code=403)
     proposal = await create_change_proposal(
         session,
         actor=actor,
@@ -202,6 +204,7 @@ async def run_workflow_endpoint(
     actor: Annotated[ActorContext, Depends(require_agent_actor)],
 ) -> dict[str, Any]:
     allowed_ids = _require_read_scope(actor)
+    sel = get_embedding_selection()
     res = await run_preset_workflow(
         session,
         actor=actor,
@@ -209,7 +212,8 @@ async def run_workflow_endpoint(
         query=payload.query,
         allowed_product_ids=allowed_ids,
         top_k=payload.top_k,
-        embedding_provider=get_embedding_selection().provider,
+        embedding_provider=sel.provider,
+        embedding_profile_key=sel.profile_key,
     )
     await session.commit()
     return res

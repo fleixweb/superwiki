@@ -76,9 +76,10 @@ def _load_persisted_embedding_overrides(cfg: Settings | None = None) -> None:
 
 def reset_embedding_selection_cache() -> None:
     global _cached
-    if _cached is not None and isinstance(_cached.provider, IdleReleasingLocalOnnxEmbeddingProvider):
-        _cached.provider.unload()
+    previous = _cached
     _cached = None
+    if previous is not None and isinstance(previous.provider, IdleReleasingLocalOnnxEmbeddingProvider):
+        previous.provider.unload()
 
 
 def _cloud_selection(cfg: Settings) -> EmbeddingSelection | None:

@@ -27,6 +27,11 @@ ALLOWED_IMAGE_MIMES = frozenset(
 MAX_IMAGE_BYTES = 25 * 1024 * 1024  # 25 MB
 
 
+def _tighten_asset_visibility(asset: Asset, role: str, visibility: str | None) -> None:
+    if role == "catalog_card" or visibility == "internal_only":
+        asset.metadata_jsonb = {**(asset.metadata_jsonb or {}), "visibility": "internal_only"}
+
+
 def _detect_image_mime(filename: str, data: bytes) -> str:
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return "image/png"
@@ -53,6 +58,7 @@ async def ingest_image_bytes(
     filename: str,
     data: bytes,
     role: str = "product_photo",
+    visibility: str | None = None,
     caption: str | None = None,
     metadata: dict[str, Any] | None = None,
 ) -> Asset:
@@ -72,6 +78,8 @@ async def ingest_image_bytes(
         select(Asset).where(Asset.sha256 == digest, Asset.mime_type == mime_type).limit(1)
     )
     if existing is not None and storage.exists(existing.storage_key):
+        _tighten_asset_visibility(existing, role, visibility or (metadata or {}).get("visibility"))
+        await session.flush()
         return existing
 
     stored = storage.save_bytes("media", filename, data)
@@ -89,6 +97,7 @@ async def ingest_image_bytes(
         scope_type=AssetScopeType.INSTANCE.value,
         metadata_jsonb=meta,
     )
+    _tighten_asset_visibility(asset, role, visibility or meta.get("visibility"))
     session.add(asset)
     await session.flush()
     return asset
@@ -115,6 +124,7 @@ async def ingest_local_image_path(
     storage: LocalFileStorage,
     file_path: str,
     role: str = "product_photo",
+    visibility: str | None = None,
     caption: str | None = None,
     metadata: dict[str, Any] | None = None,
 ) -> Asset:
@@ -132,6 +142,7 @@ async def ingest_local_image_path(
         filename=target.name,
         data=data,
         role=role,
+        visibility=visibility,
         caption=caption,
         metadata=metadata,
     )
@@ -146,9 +157,13 @@ def format_asset_ref(
 ) -> dict[str, Any]:
     meta = asset.metadata_jsonb or {}
     eff_role = role or meta.get("role") or "product_photo"
-    eff_visibility = visibility or meta.get("visibility") or (
-        "internal_only" if eff_role == "catalog_card" else "public"
+    is_internal = (
+        meta.get("visibility") == "internal_only"
+        or meta.get("role") == "catalog_card"
+        or eff_role == "catalog_card"
+        or visibility == "internal_only"
     )
+    eff_visibility = "internal_only" if is_internal else "public"
     return {
         "asset_id": str(asset.id),
         "url": f"/api/v1/assets/{asset.id}",
@@ -179,12 +194,15 @@ async def normalize_image_refs(
             continue
 
         role = str(item.get("role") or "product_photo")
+        visibility = item.get("visibility")
         caption = item.get("caption")
         if item.get("asset_id"):
             asset_uuid = uuid.UUID(str(item["asset_id"]))
             asset = await session.get(Asset, asset_uuid)
             if asset is None:
                 raise DomainServiceError("NOT_FOUND", f"Asset not found: {item['asset_id']}", status_code=404)
+            _tighten_asset_visibility(asset, role, visibility)
+            await session.flush()
             refs.append(format_asset_ref(asset, role=role, caption=caption))
         elif item.get("path"):
             asset = await ingest_local_image_path(
@@ -192,6 +210,7 @@ async def normalize_image_refs(
                 storage=storage,
                 file_path=str(item["path"]),
                 role=role,
+                visibility=visibility,
                 caption=caption,
             )
             refs.append(format_asset_ref(asset, role=role, caption=caption))

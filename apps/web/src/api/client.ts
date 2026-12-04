@@ -187,6 +187,31 @@ export function resolveAssetUrl(url: string): string {
   return `${baseUrl}${url}`;
 }
 
+export function getAdminHeaders(initial?: HeadersInit): Headers {
+  const { token } = getApiConfig();
+  const headers = new Headers(initial);
+  if (token) {
+    if (token.startsWith("sw_adm_")) {
+      headers.set("Authorization", `Bearer ${token}`);
+    } else {
+      headers.set("X-Local-Admin-Token", token);
+    }
+  }
+  return headers;
+}
+
+export async function fetchAssetBlob(url: string, signal: AbortSignal): Promise<Blob> {
+  const target = new URL(resolveAssetUrl(url), window.location.href);
+  const { baseUrl } = getApiConfig();
+  const apiOrigin = new URL(baseUrl || window.location.href).origin;
+  const headers = target.origin === apiOrigin ? getAdminHeaders() : new Headers();
+  const response = await fetch(target.href, { headers, signal, redirect: "error" });
+  if (!response.ok) {
+    throw new Error(`Image request failed: HTTP ${response.status}`);
+  }
+  return response.blob();
+}
+
 export interface DesktopRuntimeInfo {
   api_base_url: string;
   local_admin_token: string;
@@ -217,15 +242,8 @@ export async function detectDesktopRuntime(): Promise<DesktopRuntimeInfo | null>
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const { baseUrl, token } = getApiConfig();
-  const headers = new Headers(init.headers);
-  if (token) {
-    if (token.startsWith("sw_adm_")) {
-      headers.set("Authorization", `Bearer ${token}`);
-    } else {
-      headers.set("X-Local-Admin-Token", token);
-    }
-  }
+  const { baseUrl } = getApiConfig();
+  const headers = getAdminHeaders(init.headers);
   if (!(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }

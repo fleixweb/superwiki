@@ -282,7 +282,8 @@ async def unified_search(
                     .order_by(dist_expr.asc())
                     .limit(top_k * 3)
                 )
-                vec_rows = (await session.execute(vec_stmt)).all()
+                async with session.begin_nested():
+                    vec_rows = (await session.execute(vec_stmt)).all()
             except Exception:
                 logger.warning("Vector search failed; degrading gracefully to keyword results.", exc_info=True)
                 vec_rows = []

@@ -15,6 +15,7 @@ from superwiki_core.domain.fields import FieldValidationError, validate_and_norm
 from superwiki_core.infrastructure.db.base import utcnow
 from superwiki_core.infrastructure.db.models.field import FieldDefinition
 from superwiki_core.infrastructure.db.models.product import (
+    Asset,
     Product,
     ProductFieldValue,
     ProductVersion,
@@ -393,24 +394,52 @@ async def get_internal_only_field_keys(session: AsyncSession) -> tuple[set[str],
     return internal_keys, internal_labels
 
 
-def _filter_external_images(raw_val: Any) -> Any:
+def _filter_external_images(raw_val: Any, internal_asset_ids: set[uuid.UUID] | None = None) -> Any:
     if not isinstance(raw_val, dict):
         return raw_val
+
+    def is_public(item: dict[str, Any]) -> bool:
+        if item.get("visibility") == "internal_only" or item.get("role") == "catalog_card":
+            return False
+        try:
+            return uuid.UUID(str(item.get("asset_id"))) not in (internal_asset_ids or set())
+        except ValueError:
+            return True
+
     items = raw_val.get("items")
     if isinstance(items, list):
-        public_items = [
-            it
-            for it in items
-            if isinstance(it, dict)
-            and it.get("visibility") != "internal_only"
-            and it.get("role") != "catalog_card"
-        ]
+        public_items = [it for it in items if isinstance(it, dict) and is_public(it)]
         if not public_items:
             return None
         return {"asset_id": public_items[0].get("asset_id"), "items": public_items}
-    if raw_val.get("visibility") == "internal_only" or raw_val.get("role") == "catalog_card":
+    if not is_public(raw_val):
         return None
     return raw_val
+
+
+async def _get_internal_image_asset_ids(session: AsyncSession, raw_val: Any) -> set[uuid.UUID]:
+    if not isinstance(raw_val, dict):
+        return set()
+    items = raw_val.get("items")
+    refs = items if isinstance(items, list) else [raw_val]
+    asset_ids: set[uuid.UUID] = set()
+    for item in refs:
+        if isinstance(item, dict):
+            try:
+                asset_ids.add(uuid.UUID(str(item.get("asset_id"))))
+            except ValueError:
+                continue
+    if not asset_ids:
+        return set()
+    rows = await session.execute(
+        select(Asset.id, Asset.metadata_jsonb).where(Asset.id.in_(asset_ids))
+    )
+    return {
+        asset_id
+        for asset_id, metadata in rows
+        if (metadata or {}).get("visibility") == "internal_only"
+        or (metadata or {}).get("role") == "catalog_card"
+    }
 
 
 async def get_published_product_detail(
@@ -458,7 +487,8 @@ async def get_published_product_detail(
         internal_keys, _ = await get_internal_only_field_keys(session)
         fields_map = {k: v for k, v in fields_map.items() if k not in internal_keys}
         if "images" in fields_map:
-            filtered_imgs = _filter_external_images(fields_map["images"])
+            internal_asset_ids = await _get_internal_image_asset_ids(session, fields_map["images"])
+            filtered_imgs = _filter_external_images(fields_map["images"], internal_asset_ids)
             if filtered_imgs is None:
                 fields_map.pop("images", None)
             else:

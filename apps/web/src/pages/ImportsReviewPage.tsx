@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, CheckCheck, Trash2, Upload, X } from "lucide-react";
-import { api, resolveAssetUrl, type ImageAssetRef } from "../api/client";
+import { api, type ImageAssetRef } from "../api/client";
+import { AuthImage } from "../components/AuthImage";
 
 function extractCandidateImages(
   fields: Array<{ field_key: string; value: unknown }>,
@@ -400,8 +401,8 @@ export function ImportsReviewPage() {
                         }}
                         onClick={() => setPreviewImg(img)}
                       >
-                        <img
-                          src={resolveAssetUrl(img.url)}
+                        <AuthImage
+                          src={img.url}
                           alt={img.caption || c.display_name}
                           style={{ width: 84, height: 84, objectFit: "contain", display: "block" }}
                         />
@@ -533,8 +534,8 @@ export function ImportsReviewPage() {
                 <X size={14} /> 关闭
               </button>
             </div>
-            <img
-              src={resolveAssetUrl(previewImg.url)}
+            <AuthImage
+              src={previewImg.url}
               alt={previewImg.caption || "preview"}
               style={{ maxWidth: "80vw", maxHeight: "75vh", objectFit: "contain", borderRadius: 6 }}
             />

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ImagePlus, Plus, X } from "lucide-react";
-import { api, resolveAssetUrl, type ImageAssetRef } from "../api/client";
+import { api, type ImageAssetRef } from "../api/client";
+import { AuthImage } from "../components/AuthImage";
 
 export function ProductsPage() {
   const queryClient = useQueryClient();
@@ -135,9 +136,9 @@ export function ProductsPage() {
                   <td>
                     <div className="row-flex" style={{ gap: 6 }}>
                       {imgs.slice(0, 2).map((img) => (
-                        <img
+                        <AuthImage
                           key={img.asset_id}
-                          src={resolveAssetUrl(img.url)}
+                          src={img.url}
                           alt={img.caption || p.display_name}
                           title={`${img.role || "product_photo"}（点击查看大图）`}
                           onClick={() => setPreviewImg(img)}
@@ -250,8 +251,8 @@ export function ProductsPage() {
                 <X size={14} /> 关闭
               </button>
             </div>
-            <img
-              src={resolveAssetUrl(previewImg.url)}
+            <AuthImage
+              src={previewImg.url}
               alt={previewImg.caption || "preview"}
               style={{ maxWidth: "80vw", maxHeight: "75vh", objectFit: "contain", borderRadius: 6 }}
             />

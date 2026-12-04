@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, File, Header, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -56,6 +58,7 @@ from superwiki_core.infrastructure.providers.selector import (
 from superwiki_core.infrastructure.storage import LocalFileStorage
 
 router = APIRouter(prefix="/api/v1/admin", tags=["Admin"])
+_embedding_settings_lock = asyncio.Lock()
 
 
 class FieldCreatePayload(BaseModel):
@@ -777,13 +780,15 @@ async def admin_run_workflow(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_admin_actor)],
 ) -> dict[str, Any]:
+    sel = get_embedding_selection()
     res = await run_preset_workflow(
         session,
         actor=actor,
         workflow_key=workflow_key,
         query=payload.query,
         top_k=payload.top_k,
-        embedding_provider=get_embedding_selection().provider,
+        embedding_provider=sel.provider,
+        embedding_profile_key=sel.profile_key,
     )
     await session.commit()
     return res
@@ -828,10 +833,12 @@ async def put_embedding_settings(
     _actor: Annotated[ActorContext, Depends(require_admin_actor)],
 ) -> dict[str, Any]:
     updates = payload.model_dump(exclude_unset=True, exclude={"clear_embedding_api_key"})
-    return update_embedding_settings(
-        updates,
-        clear_embedding_api_key=payload.clear_embedding_api_key,
-    )
+    async with _embedding_settings_lock:
+        return await run_in_threadpool(
+            update_embedding_settings,
+            updates,
+            clear_embedding_api_key=payload.clear_embedding_api_key,
+        )
 
 
 @router.post("/indexes/rebuild")

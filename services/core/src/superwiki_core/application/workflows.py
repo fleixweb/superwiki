@@ -43,6 +43,7 @@ async def run_preset_workflow(
     query: str,
     allowed_product_ids: set[uuid.UUID] | None = None,
     embedding_provider: EmbeddingProvider | None = None,
+    embedding_profile_key: str | None = None,
     top_k: int = 5,
 ) -> dict[str, Any]:
     """Execute a v0.1 preset RAG workflow grounded strictly in published product knowledge."""
@@ -61,6 +62,7 @@ async def run_preset_workflow(
         top_k=top_k,
         allowed_product_ids=allowed_product_ids,
         embedding_provider=embedding_provider,
+        embedding_profile_key=embedding_profile_key,
     )
     hits = search_res["items"]
 

@@ -188,6 +188,7 @@ async def match_requirements(conditions: list[dict[str, Any]], top_k: int = 10) 
 async def run_workflow(workflow_key: str, query: str, top_k: int = 5) -> dict[str, Any]:
     """Run a preset RAG workflow grounded strictly in published product knowledge."""
     actor = _default_local_agent_actor()
+    sel = get_embedding_selection()
     async with async_session_factory() as session:
         res = await run_preset_workflow(
             session,
@@ -195,7 +196,8 @@ async def run_workflow(workflow_key: str, query: str, top_k: int = 5) -> dict[st
             workflow_key=workflow_key,
             query=query,
             top_k=top_k,
-            embedding_provider=get_embedding_selection().provider,
+            embedding_provider=sel.provider,
+            embedding_profile_key=sel.profile_key,
         )
         await session.commit()
         return res

@@ -39,6 +39,22 @@ class ActorContext:
             return False
         return action in allowed_actions
 
+    def check_product_scope(self, product_id: uuid.UUID) -> bool:
+        if self.actor_type == "admin":
+            return True
+        raw_ids = self.allowed_scopes.get("product_ids")
+        if raw_ids is None:
+            return True
+        if not isinstance(raw_ids, (list, tuple, set)):
+            return False
+        for raw_id in raw_ids:
+            try:
+                if uuid.UUID(str(raw_id)) == product_id:
+                    return True
+            except ValueError:
+                continue
+        return False
+
     def check_website_scope(self, target_website_id: uuid.UUID | None) -> bool:
         if self.actor_type == "admin":
             return True

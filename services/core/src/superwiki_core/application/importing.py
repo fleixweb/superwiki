@@ -7,7 +7,7 @@ from dataclasses import asdict
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from superwiki_core.application.assets import normalize_image_refs
@@ -535,13 +535,15 @@ async def batch_review_import_candidates(
         if skip_flagged and warnings:
             skipped_flagged_count += 1
             continue
+        cand_id = str(cand.id)
+        cand_name = cand.display_name
         try:
             async with session.begin_nested():
                 await review_import_candidate(
                     session,
                     actor=actor,
                     job_id=job_id,
-                    candidate_id=cand.id,
+                    candidate_id=uuid.UUID(cand_id),
                     decision="approve",
                     publish_immediately=publish_immediately,
                     reviewed_by=reviewed_by,
@@ -550,15 +552,18 @@ async def batch_review_import_candidates(
         except DomainServiceError as exc:
             failed_items.append(
                 {
-                    "candidate_id": str(cand.id),
-                    "display_name": cand.display_name,
+                    "candidate_id": cand_id,
+                    "display_name": cand_name,
                     "code": exc.code,
                     "message": exc.message,
                 }
             )
 
-    remaining_pending = sum(
-        1 for c in all_cands if c.review_status == CandidateReviewStatus.PENDING.value
+    remaining_pending = await session.scalar(
+        select(func.count()).select_from(ImportCandidate).where(
+            ImportCandidate.import_job_id == job_id,
+            ImportCandidate.review_status == CandidateReviewStatus.PENDING.value,
+        )
     )
     return {
         "import_job_id": str(job.id),

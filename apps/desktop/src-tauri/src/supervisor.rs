@@ -1,3 +1,4 @@
+use crate::pg_port::select_pg_port;
 use rand::RngCore;
 use serde::Serialize;
 use std::fs::{self, OpenOptions};
@@ -87,7 +88,11 @@ impl ProcessSupervisor {
         let pg_log_file = app_data_dir.join("postgres.log");
         let _ = fs::create_dir_all(&storage_dir);
 
-        let pg_port = pick_free_port();
+        let mut notes: Vec<String> = Vec::new();
+        let pg_port = select_pg_port(&app_data_dir).unwrap_or_else(|err| {
+            notes.push(format!("failed to persist PostgreSQL port: {err}"));
+            pick_free_port()
+        });
         let api_port = pick_free_port();
         let local_admin_token = generate_local_admin_token();
 
@@ -98,7 +103,6 @@ impl ProcessSupervisor {
 
         let mut managed_pg_started = false;
         let mut managed_api_started = false;
-        let mut notes: Vec<String> = Vec::new();
 
         // 1. Start managed local PostgreSQL if portable binaries are configured
         if let Some(ref bin_dir) = pg_bin_dir {
@@ -126,7 +130,7 @@ impl ProcessSupervisor {
             }
 
             // Important (Stage 0 lesson): never attach stdout/stderr pipes to pg_ctl start on Windows.
-            // Pass `-o "-p <pg_port>"` on every start so restarts always bind the newly chosen free port.
+            // Apply the persisted port on every start, including existing database clusters.
             let pg_port_opt = format!("-p {pg_port}");
             let start_ok = Command::new(&pg_ctl)
                 .args([
