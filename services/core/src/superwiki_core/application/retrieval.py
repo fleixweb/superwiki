@@ -26,15 +26,70 @@ from superwiki_core.infrastructure.providers.embedding import EmbeddingProvider
 RRF_K = 60.0
 _TS_CLEAN_RE = re.compile(r"[^\w\u4e00-\u9fff]+")
 _CODE_TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{2,}")
+_GENERIC_QUERY_STOPWORDS = frozenset(
+    {
+        "搜",
+        "搜索",
+        "查",
+        "查询",
+        "找",
+        "请问",
+        "有",
+        "有没有",
+        "吗",
+        "呢",
+        "的",
+        "了",
+        "和",
+        "与",
+        "或",
+        "产品",
+        "型号",
+        "参数",
+        "规格",
+        "材质",
+        "重量",
+        "尺寸",
+        "价格",
+        "品牌",
+        "品类",
+        "单位",
+        "推荐",
+        "介绍",
+        "对比",
+        "匹配",
+        "search",
+        "find",
+        "model",
+        "product",
+        "spec",
+        "specs",
+        "the",
+        "and",
+        "for",
+        "with",
+    }
+)
 
 
-def _build_or_tsquery_expr(query: str) -> str:
+def _build_filtered_or_tsquery_expr(query: str) -> str:
+    """Build a fallback OR tsquery excluding generic verbs/field labels.
+
+    If the query contains explicit alphanumeric model/part codes (e.g. EX200, ZZZ999),
+    restrict OR-fallback to those code tokens so non-existent codes never falsely match
+    on generic Chinese words.
+    """
+    code_tokens = [_TS_CLEAN_RE.sub("", c).lower() for c in _CODE_TOKEN_RE.findall(query)]
+    code_tokens = [c for c in dict.fromkeys(code_tokens) if c]
+    if code_tokens:
+        return " | ".join(code_tokens)
+
     tokens = tokenize_for_fts(query)
     seen: set[str] = set()
     cleaned: list[str] = []
     for raw in tokens.split():
         tok = _TS_CLEAN_RE.sub("", raw).lower()
-        if not tok or tok in seen:
+        if not tok or len(tok) < 2 or tok in _GENERIC_QUERY_STOPWORDS or tok in seen:
             continue
         seen.add(tok)
         cleaned.append(tok)
@@ -89,11 +144,13 @@ async def unified_search(
             stmt = stmt.where(Product.id.in_(allowed_product_ids))
         return stmt
 
-    # 1. Full-text search via jieba tokenization + PG simple tsvector (OR recall + ts_rank_cd ranking)
+    # 1. Full-text search via jieba tokenization + PG simple tsvector
+    #    Try strict AND first for precision; fall back to stopword-filtered OR if 0 hits.
     if strategy in ("hybrid_default", "keyword_only"):
-        or_expr = _build_or_tsquery_expr(query)
-        if or_expr:
-            ts_query = func.to_tsquery("simple", or_expr)
+        tokens = tokenize_for_fts(query)
+        fts_rows: list[Any] = []
+        if tokens:
+            ts_query = func.plainto_tsquery("simple", tokens)
             rank_expr = func.ts_rank_cd(KnowledgeBlock.search_tsv, ts_query)
             fts_stmt = _apply_scope(
                 select(ProductVersion, KnowledgeBlock, rank_expr.label("fts_rank"))
@@ -106,25 +163,44 @@ async def unified_search(
                 .order_by(rank_expr.desc())
                 .limit(top_k * 3)
             )
-            fts_rows = (await session.execute(fts_stmt)).all()
-            seen_fts_prods: set[uuid.UUID] = set()
-            rank_idx = 0
-            for ver, blk, fts_rank in fts_rows:
-                version_by_product[ver.product_id] = ver
-                matched_blocks_map[ver.product_id].append(
-                    {
-                        "block_id": str(blk.id),
-                        "block_type": blk.block_type,
-                        "title": blk.title,
-                        "snippet": blk.content[:300],
-                        "source": "fts",
-                        "score": float(fts_rank or 0.0),
-                    }
+            fts_rows = list((await session.execute(fts_stmt)).all())
+
+        if not fts_rows:
+            or_expr = _build_filtered_or_tsquery_expr(query)
+            if or_expr:
+                or_ts_query = func.to_tsquery("simple", or_expr)
+                or_rank_expr = func.ts_rank_cd(KnowledgeBlock.search_tsv, or_ts_query)
+                or_stmt = _apply_scope(
+                    select(ProductVersion, KnowledgeBlock, or_rank_expr.label("fts_rank"))
+                    .join(Product, Product.current_published_version_id == ProductVersion.id)
+                    .join(KnowledgeBlock, KnowledgeBlock.product_version_id == ProductVersion.id)
+                    .where(
+                        KnowledgeBlock.searchable.is_(True),
+                        KnowledgeBlock.search_tsv.op("@@")(or_ts_query),
+                    )
+                    .order_by(or_rank_expr.desc())
+                    .limit(top_k * 3)
                 )
-                if ver.product_id not in seen_fts_prods:
-                    seen_fts_prods.add(ver.product_id)
-                    rank_idx += 1
-                    rrf_scores[ver.product_id] += 1.0 / (RRF_K + rank_idx)
+                fts_rows = list((await session.execute(or_stmt)).all())
+
+        seen_fts_prods: set[uuid.UUID] = set()
+        rank_idx = 0
+        for ver, blk, fts_rank in fts_rows:
+            version_by_product[ver.product_id] = ver
+            matched_blocks_map[ver.product_id].append(
+                {
+                    "block_id": str(blk.id),
+                    "block_type": blk.block_type,
+                    "title": blk.title,
+                    "snippet": blk.content[:300],
+                    "source": "fts",
+                    "score": float(fts_rank or 0.0),
+                }
+            )
+            if ver.product_id not in seen_fts_prods:
+                seen_fts_prods.add(ver.product_id)
+                rank_idx += 1
+                rrf_scores[ver.product_id] += 1.0 / (RRF_K + rank_idx)
 
         # 2. SKU / model_code / display_name substring match (accelerated by pg_trgm)
         raw_q = query.strip()
