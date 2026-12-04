@@ -46,6 +46,7 @@ async def test_mcp_server_registers_contract_tools_without_self_publish() -> Non
     expected = {
         "list_fields",
         "upload_image_asset",
+        "attach_product_image",
         "search_products",
         "get_product",
         "compare_products",
@@ -167,12 +168,17 @@ def test_embedding_runtime_settings_persistence_and_masking(tmp_path: Path) -> N
 
 
 def test_image_gallery_field_validation_and_mime_detection() -> None:
-    from superwiki_core.application.assets import _detect_image_mime
+    from pathlib import Path
+
+    from superwiki_core.application.assets import _detect_image_mime, resolve_local_file_path
     from superwiki_core.domain.enums import FieldValueType
     from superwiki_core.domain.fields import validate_and_normalize_value
 
     assert _detect_image_mime("photo.png", b"\x89PNG\r\n\x1a\n1234") == "image/png"
     assert _detect_image_mime("photo.webp", b"RIFF0000WEBP") == "image/webp"
+    assert resolve_local_file_path('"C:\\Users\\Lenovo\\Desktop\\a.png"') == Path(
+        "/mnt/c/Users/Lenovo/Desktop/a.png"
+    )
 
     norm = validate_and_normalize_value(
         value_type=FieldValueType.IMAGE,

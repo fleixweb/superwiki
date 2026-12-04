@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import mimetypes
+import os
+import re
 import uuid
 from pathlib import Path
 from typing import Any
@@ -92,6 +94,21 @@ async def ingest_image_bytes(
     return asset
 
 
+_WIN_DRIVE_RE = re.compile(r"^([A-Za-z]):[\\/](.*)$")
+
+
+def resolve_local_file_path(file_path: str) -> Path:
+    """Resolve local file path, stripping quotes and mapping Windows drive paths on WSL/Linux."""
+    cleaned = file_path.strip().strip('"').strip("'")
+    if os.name == "posix":
+        m = _WIN_DRIVE_RE.match(cleaned)
+        if m:
+            drive = m.group(1).lower()
+            rest = m.group(2).replace("\\", "/")
+            return Path(f"/mnt/{drive}/{rest}").resolve()
+    return Path(cleaned).expanduser().resolve()
+
+
 async def ingest_local_image_path(
     session: AsyncSession,
     *,
@@ -101,7 +118,7 @@ async def ingest_local_image_path(
     caption: str | None = None,
     metadata: dict[str, Any] | None = None,
 ) -> Asset:
-    target = Path(file_path).expanduser().resolve()
+    target = resolve_local_file_path(file_path)
     if not target.is_file():
         raise DomainServiceError(
             "ASSET_FILE_NOT_FOUND",

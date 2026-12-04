@@ -18,12 +18,25 @@ from superwiki_core.application.retrieval import (
     unified_search,
 )
 from superwiki_core.application.workflows import run_preset_workflow
-from superwiki_core.infrastructure.db.models.product import Product, ProductVersion
+from superwiki_core.infrastructure.db.models.product import (
+    Product,
+    ProductFieldValue,
+    ProductVersion,
+)
 from superwiki_core.infrastructure.db.session import async_session_factory
 from superwiki_core.infrastructure.providers.selector import get_embedding_selection
 from superwiki_core.infrastructure.storage import LocalFileStorage
 
-mcp = MCPServer("SuperWiki")
+_MCP_INSTRUCTIONS = (
+    "SuperWiki is the user's structured foreign-trade product knowledge base. "
+    "Follow these routing rules automatically so the user never has to specify tool names: "
+    "(1) To attach or add a local image (including quoted Windows paths like C:\\...\\a.png) to an existing product by model_code or product_id, call `attach_product_image` in one step. "
+    "(2) To import new products (optionally with local image paths), call `list_fields` first to align field keys, then call `push_import_candidates` with `images: [{'path': '...', 'role': 'retouched_main'|'catalog_card'|'product_photo'}]`. "
+    "(3) To answer customer inquiries, compare specs, or draft sales emails, call `search_products`, `get_product` (accepts model_code or UUID), `compare_products`, or `match_requirements`. "
+    "All writes create reviewable proposals or import candidates; remind the user to click Confirm in the SuperWiki UI to publish."
+)
+
+mcp = MCPServer("SuperWiki", instructions=_MCP_INSTRUCTIONS)
 
 
 def _default_local_agent_actor() -> ActorContext:
@@ -145,6 +158,85 @@ async def upload_image_asset(
         )
         await session.commit()
         return format_asset_ref(asset, role=role, caption=caption)
+
+
+@mcp.tool()
+async def attach_product_image(
+    model_or_product_id: str,
+    file_path: str,
+    role: str = "product_photo",
+    caption: str | None = None,
+) -> dict[str, Any]:
+    """One-step tool to attach a local image (supports Windows paths like C:\\...\\img.png and WSL paths) to an existing published product by model_code or UUID, creating a reviewable change proposal."""
+    actor = _default_local_agent_actor()
+    storage = LocalFileStorage()
+    async with async_session_factory() as session:
+        try:
+            pid = uuid.UUID(model_or_product_id.strip())
+            ver = await session.scalar(
+                select(ProductVersion)
+                .join(Product, Product.current_published_version_id == ProductVersion.id)
+                .where(Product.id == pid, Product.is_deleted.is_(False))
+                .limit(1)
+            )
+        except ValueError:
+            ver = await session.scalar(
+                select(ProductVersion)
+                .join(Product, Product.current_published_version_id == ProductVersion.id)
+                .where(
+                    Product.is_deleted.is_(False),
+                    ProductVersion.model_code.ilike(model_or_product_id.strip()),
+                )
+                .limit(1)
+            )
+        if ver is None:
+            raise ValueError(f"Published product not found for: {model_or_product_id}")
+
+        asset = await ingest_local_image_path(
+            session,
+            storage=storage,
+            file_path=file_path,
+            role=role,
+            caption=caption,
+        )
+        new_ref = format_asset_ref(asset, role=role, caption=caption)
+
+        existing_fv = await session.scalar(
+            select(ProductFieldValue).where(
+                ProductFieldValue.product_version_id == ver.id,
+                ProductFieldValue.field_key == "images",
+            )
+        )
+        existing_items: list[dict[str, Any]] = []
+        if existing_fv is not None and isinstance(existing_fv.structured_value_jsonb, dict):
+            raw_items = existing_fv.structured_value_jsonb.get("items")
+            if isinstance(raw_items, list):
+                existing_items = [it for it in raw_items if isinstance(it, dict) and it.get("asset_id")]
+            elif existing_fv.structured_value_jsonb.get("asset_id"):
+                existing_items = [existing_fv.structured_value_jsonb]
+
+        all_items = [*existing_items, new_ref]
+        images_value = {"asset_id": all_items[0]["asset_id"], "items": all_items}
+
+        prop = await create_change_proposal(
+            session,
+            actor=actor,
+            product_id=ver.product_id,
+            base_version_id=ver.id,
+            summary=f"Attach image ({role}) to {ver.model_code or ver.display_name}",
+            proposed_changes=[{"field_key": "images", "value": images_value}],
+        )
+        await session.commit()
+        return {
+            "proposal_id": str(prop.id),
+            "status": prop.status,
+            "product_id": str(ver.product_id),
+            "model_code": ver.model_code,
+            "display_name": ver.display_name,
+            "image": new_ref,
+            "total_images_after_confirm": len(all_items),
+            "next_step": "请在 SuperWiki「Agent 提案 & MCP」页面点击确认发布，图片即刻生效。",
+        }
 
 
 @mcp.tool()
