@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from superwiki_core.api.admin import router as admin_router
 from superwiki_core.api.agent import router as agent_router
+from superwiki_core.api.assets import router as assets_router
 from superwiki_core.application.auth import AuthError
 from superwiki_core.application.errors import DomainServiceError
 
@@ -57,6 +58,7 @@ async def domain_error_handler(_request: Request, exc: DomainServiceError) -> JS
 
 app.include_router(admin_router)
 app.include_router(agent_router)
+app.include_router(assets_router)
 
 
 @app.get("/healthz")

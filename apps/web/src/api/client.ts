@@ -11,6 +11,17 @@ export interface FieldDefinitionItem {
   sort_order: number;
 }
 
+export interface ImageAssetRef {
+  asset_id: string;
+  url: string;
+  role?: string;
+  filename?: string | null;
+  mime_type?: string;
+  byte_size?: number;
+  sha256?: string;
+  caption?: string | null;
+}
+
 export interface ProductListItem {
   product_id: string;
   product_code: string | null;
@@ -20,6 +31,7 @@ export interface ProductListItem {
   latest_status: string | null;
   display_name: string;
   model_code: string | null;
+  images?: ImageAssetRef[];
   updated_at: string;
 }
 
@@ -155,6 +167,13 @@ export function setApiConfig(baseUrl: string, token: string): void {
   localStorage.setItem(TOKEN_STORAGE_KEY, token.trim());
 }
 
+export function resolveAssetUrl(url: string): string {
+  if (!url) return "";
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  const { baseUrl } = getApiConfig();
+  return `${baseUrl}${url}`;
+}
+
 export interface DesktopRuntimeInfo {
   api_base_url: string;
   local_admin_token: string;
@@ -230,6 +249,14 @@ export const api = {
     request(`/api/v1/admin/products/${productId}/versions/${versionId}/publish`, {
       method: "POST",
     }),
+  uploadProductImage: (productId: string, file: File, role = "product_photo") => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<{ product_id: string; image: ImageAssetRef; images: ImageAssetRef[] }>(
+      `/api/v1/admin/products/${productId}/images?role=${encodeURIComponent(role)}`,
+      { method: "POST", body: form },
+    );
+  },
   listImports: () => request<ImportJobItem[]>("/api/v1/admin/imports"),
   uploadImport: (file: File, sourceType: string) => {
     const form = new FormData();

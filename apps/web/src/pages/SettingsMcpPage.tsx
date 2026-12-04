@@ -32,7 +32,8 @@ const MCP_TOOL_LIST = [
   { name: "compare_products", desc: "对比多个型号规格参数与差异" },
   { name: "match_requirement", desc: "按客户硬性规格要求筛选达标型号" },
   { name: "run_workflow", desc: "生成询盘回复、方案对比表、报价初稿等预设输出" },
-  { name: "push_import_candidates", desc: "将 AI 从图文/PDF 提取的产品候选推入待审核队列" },
+  { name: "push_import_candidates", desc: "将 AI 从图文/PDF 提取的产品候选（可附带本地图片）推入待审核队列" },
+  { name: "upload_image_asset", desc: "将本机产品图片（PNG/JPEG/WebP，如精修白底图）入库并返回 asset_id" },
   { name: "create_proposal", desc: "提交结构化修改提案（需人工在界面确认后发布）" },
 ];
 

@@ -29,7 +29,8 @@
 
 | Tool 名称 | 用途 | 关键入参 | 护栏与确认机制 |
 | --- | --- | --- | --- |
-| `push_import_candidates` | **外部 AI 终端（Codex/dsh 等）直接识图/解析文档后推送结构化产品候选** | `source_type`, `source_label`, `products[]`, `idempotency_key` | 创建 `review_required` 状态的导入候选批次，等待管理者在审核工作台核对发布，不直接进入正式库 |
+| `push_import_candidates` | **外部 AI 终端（Codex/dsh 等）直接识图/解析文档后推送结构化产品候选（可附带 `images` 列表：本地图片路径或 `asset_id`）** | `source_type`, `source_label`, `products[]`, `idempotency_key` | 创建 `review_required` 状态的导入候选批次，自动入库附带图片资产，等待管理者在审核工作台核对发布，不直接进入正式库 |
+| `upload_image_asset` | 将本机产品图片（PNG/JPEG/WebP，如精修白底主图或画册资料图）安全写入 SuperWiki 媒体存储并去重 | `file_path`, `role?`, `caption?` | 仅校验格式/大小并登记媒体资产，返回 `asset_id`、`sha256` 与预览 `url`，不修改正式产品 |
 | `create_change_proposal` | 对已有产品提交字段/知识块修改提案 | `product_id`, `base_version_id`, `summary`, `proposed_changes[]`, `idempotency_key` | 校验字段类型、基线版本与资源范围，生成不可变提案 + 差异预览 + `content_hash` |
 | `get_proposal_status` | 查询提案审核状态与差异摘要 | `proposal_id` | `pending_review` / `confirmed` / `rejected` / `expired` / `conflicted` |
 

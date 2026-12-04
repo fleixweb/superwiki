@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sse_starlette.sse import EventSourceResponse
 
 from superwiki_core.api.deps import require_admin_actor
+from superwiki_core.application.assets import format_asset_ref, ingest_image_bytes
 from superwiki_core.application.auth import ActorContext
 from superwiki_core.application.errors import DomainServiceError
 from superwiki_core.application.fields import (
@@ -37,7 +38,11 @@ from superwiki_core.application.workflows import run_preset_workflow
 from superwiki_core.domain.enums import FieldGroup, FieldValueType
 from superwiki_core.infrastructure.db.models.governance import AuditLog, ChangeProposal
 from superwiki_core.infrastructure.db.models.importing import AsyncTask, ImportCandidate, ImportJob
-from superwiki_core.infrastructure.db.models.product import Product, ProductVersion
+from superwiki_core.infrastructure.db.models.product import (
+    Product,
+    ProductFieldValue,
+    ProductVersion,
+)
 from superwiki_core.infrastructure.db.session import get_db_session
 from superwiki_core.infrastructure.providers.selector import (
     get_embedding_selection,
@@ -198,6 +203,20 @@ async def list_products(
             .order_by(desc(ProductVersion.version_number))
             .limit(1)
         )
+        images: list[dict[str, Any]] = []
+        if latest_ver is not None:
+            img_fv = await session.scalar(
+                select(ProductFieldValue).where(
+                    ProductFieldValue.product_version_id == latest_ver.id,
+                    ProductFieldValue.field_key == "images",
+                )
+            )
+            if img_fv is not None and isinstance(img_fv.structured_value_jsonb, dict):
+                raw_items = img_fv.structured_value_jsonb.get("items")
+                if isinstance(raw_items, list):
+                    images = [it for it in raw_items if isinstance(it, dict) and it.get("asset_id")]
+                elif img_fv.structured_value_jsonb.get("asset_id"):
+                    images = [img_fv.structured_value_jsonb]
         items.append(
             {
                 "product_id": str(p.id),
@@ -210,6 +229,7 @@ async def list_products(
                 "latest_status": latest_ver.status if latest_ver else None,
                 "display_name": latest_ver.display_name if latest_ver else "",
                 "model_code": latest_ver.model_code if latest_ver else None,
+                "images": images,
                 "updated_at": p.updated_at.isoformat(),
             }
         )
@@ -278,6 +298,150 @@ async def publish_version(
         "version_number": version.version_number,
         "status": version.status,
         "schema_snapshot": version.schema_snapshot_jsonb,
+    }
+
+
+@router.post("/assets/upload", status_code=201)
+async def upload_image_asset(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    _actor: Annotated[ActorContext, Depends(require_admin_actor)],
+    file: Annotated[UploadFile, File(...)],
+    role: str = "product_photo",
+    caption: str | None = None,
+) -> dict[str, Any]:
+    data = await file.read()
+    storage = LocalFileStorage()
+    asset = await ingest_image_bytes(
+        session,
+        storage=storage,
+        filename=file.filename or "image.png",
+        data=data,
+        role=role,
+        caption=caption,
+    )
+    await session.commit()
+    return format_asset_ref(asset, role=role, caption=caption)
+
+
+@router.post("/products/{product_id}/images", status_code=201)
+async def attach_product_image(
+    product_id: uuid.UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    actor: Annotated[ActorContext, Depends(require_admin_actor)],
+    file: Annotated[UploadFile, File(...)],
+    role: str = "product_photo",
+    caption: str | None = None,
+) -> dict[str, Any]:
+    product = await session.get(Product, product_id)
+    if product is None or product.is_deleted:
+        raise DomainServiceError("NOT_FOUND", "Product not found.", status_code=404)
+    latest_ver = await session.scalar(
+        select(ProductVersion)
+        .where(ProductVersion.product_id == product.id)
+        .order_by(desc(ProductVersion.version_number))
+        .limit(1)
+    )
+    if latest_ver is None:
+        raise DomainServiceError("NOT_FOUND", "Product version not found.", status_code=404)
+
+    data = await file.read()
+    storage = LocalFileStorage()
+    asset = await ingest_image_bytes(
+        session,
+        storage=storage,
+        filename=file.filename or "image.png",
+        data=data,
+        role=role,
+        caption=caption,
+    )
+    new_ref = format_asset_ref(asset, role=role, caption=caption)
+
+    existing_fvs = list(
+        (
+            await session.scalars(
+                select(ProductFieldValue).where(ProductFieldValue.product_version_id == latest_ver.id)
+            )
+        ).all()
+    )
+    existing_images: list[dict[str, Any]] = []
+    for fv in existing_fvs:
+        if fv.field_key == "images" and isinstance(fv.structured_value_jsonb, dict):
+            raw_items = fv.structured_value_jsonb.get("items")
+            if isinstance(raw_items, list):
+                existing_images = [it for it in raw_items if isinstance(it, dict) and it.get("asset_id")]
+            elif fv.structured_value_jsonb.get("asset_id"):
+                existing_images = [fv.structured_value_jsonb]
+    all_images = [*existing_images, new_ref]
+    images_payload = {"asset_id": all_images[0]["asset_id"], "items": all_images}
+
+    if latest_ver.status == "draft":
+        await update_draft_fields(
+            session,
+            actor=actor,
+            product_id=product.id,
+            version_id=latest_ver.id,
+            fields=[{"field_key": "images", "value": images_payload}],
+        )
+        target_ver = latest_ver
+    else:
+        # Preserve published version immutability: create next version copying existing fields + new image
+        next_ver = ProductVersion(
+            product_id=product.id,
+            version_number=latest_ver.version_number + 1,
+            status="draft",
+            display_name=latest_ver.display_name,
+            model_code=latest_ver.model_code,
+        )
+        session.add(next_ver)
+        await session.flush()
+        for fv in existing_fvs:
+            if fv.field_key == "images":
+                continue
+            session.add(
+                ProductFieldValue(
+                    product_id=fv.product_id,
+                    product_version_id=next_ver.id,
+                    field_definition_id=fv.field_definition_id,
+                    field_key=fv.field_key,
+                    definition_version=fv.definition_version,
+                    value_type=fv.value_type,
+                    value_text=fv.value_text,
+                    value_num=fv.value_num,
+                    value_num_min=fv.value_num_min,
+                    value_num_max=fv.value_num_max,
+                    range_min_inclusive=fv.range_min_inclusive,
+                    range_max_inclusive=fv.range_max_inclusive,
+                    value_bool=fv.value_bool,
+                    value_date=fv.value_date,
+                    option_keys=fv.option_keys,
+                    display_unit=fv.display_unit,
+                    standard_unit=fv.standard_unit,
+                    locale_values_jsonb=fv.locale_values_jsonb,
+                    structured_value_jsonb=fv.structured_value_jsonb,
+                )
+            )
+        await session.flush()
+        await update_draft_fields(
+            session,
+            actor=actor,
+            product_id=product.id,
+            version_id=next_ver.id,
+            fields=[{"field_key": "images", "value": images_payload}],
+        )
+        target_ver = await publish_product_version(
+            session,
+            actor=actor,
+            product_id=product.id,
+            version_id=next_ver.id,
+        )
+
+    await session.commit()
+    return {
+        "product_id": str(product.id),
+        "version_id": str(target_ver.id),
+        "version_number": target_ver.version_number,
+        "image": new_ref,
+        "images": all_images,
     }
 
 

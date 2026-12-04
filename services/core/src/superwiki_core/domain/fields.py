@@ -155,8 +155,19 @@ def validate_and_normalize_value(
         return NormalizedFieldValue(value_type=value_type, structured_value=raw_value)
 
     if value_type in (FieldValueType.IMAGE, FieldValueType.FILE):
-        if not isinstance(raw_value, dict) or "asset_id" not in raw_value:
-            raise FieldValidationError(f"{value_type.value} requires asset reference dict with asset_id.")
+        if not isinstance(raw_value, dict):
+            raise FieldValidationError(f"{value_type.value} requires asset reference dict.")
+        has_single = isinstance(raw_value.get("asset_id"), str) and bool(raw_value["asset_id"])
+        items = raw_value.get("items")
+        has_gallery = (
+            isinstance(items, list)
+            and len(items) > 0
+            and all(isinstance(it, dict) and isinstance(it.get("asset_id"), str) and bool(it["asset_id"]) for it in items)
+        )
+        if not (has_single or has_gallery):
+            raise FieldValidationError(
+                f"{value_type.value} requires asset_id or non-empty items list with asset_id."
+            )
         return NormalizedFieldValue(value_type=value_type, structured_value=raw_value)
 
     raise FieldValidationError(f"Unsupported field value type: {value_type}")

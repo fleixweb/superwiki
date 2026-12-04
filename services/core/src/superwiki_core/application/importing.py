@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from superwiki_core.application.assets import normalize_image_refs
 from superwiki_core.application.audit import record_audit
 from superwiki_core.application.auth import ActorContext
 from superwiki_core.application.errors import DomainServiceError
@@ -76,14 +77,27 @@ async def push_external_import_candidates(
     session.add(job)
     await session.flush()
 
+    storage = LocalFileStorage()
     candidates: list[ImportCandidate] = []
     for idx, prod in enumerate(products):
+        fields_list = list(prod.get("fields", []))
+        raw_images = prod.get("images")
+        if isinstance(raw_images, list) and raw_images:
+            refs = await normalize_image_refs(session, storage=storage, raw_images=raw_images)
+            if refs:
+                fields_list = [f for f in fields_list if f.get("field_key") != "images"]
+                fields_list.append(
+                    {
+                        "field_key": "images",
+                        "value": {"asset_id": refs[0]["asset_id"], "items": refs},
+                    }
+                )
         cand = ImportCandidate(
             import_job_id=job.id,
             candidate_index=idx,
             display_name=prod["display_name"],
             model_code=prod.get("model_code"),
-            fields_jsonb=prod.get("fields", []),
+            fields_jsonb=fields_list,
             source_locator_jsonb=prod.get("source_locator", {"type": source_type, "label": source_label}),
             confidence=prod.get("confidence", 0.85),
             review_status=CandidateReviewStatus.PENDING.value,

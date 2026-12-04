@@ -45,6 +45,7 @@ async def test_mcp_server_registers_contract_tools_without_self_publish() -> Non
     tool_names = {t.name for t in tools}
     expected = {
         "list_fields",
+        "upload_image_asset",
         "search_products",
         "get_product",
         "compare_products",
@@ -163,3 +164,25 @@ def test_embedding_runtime_settings_persistence_and_masking(tmp_path: Path) -> N
     cleared = update_embedding_settings({}, clear_embedding_api_key=True, cfg=cfg)
     assert cleared["has_embedding_api_key"] is False
     assert cleared["active_provider"] == "local_onnx"
+
+
+def test_image_gallery_field_validation_and_mime_detection() -> None:
+    from superwiki_core.application.assets import _detect_image_mime
+    from superwiki_core.domain.enums import FieldValueType
+    from superwiki_core.domain.fields import validate_and_normalize_value
+
+    assert _detect_image_mime("photo.png", b"\x89PNG\r\n\x1a\n1234") == "image/png"
+    assert _detect_image_mime("photo.webp", b"RIFF0000WEBP") == "image/webp"
+
+    norm = validate_and_normalize_value(
+        value_type=FieldValueType.IMAGE,
+        raw_value={
+            "asset_id": "11111111-1111-1111-1111-111111111111",
+            "items": [
+                {"asset_id": "11111111-1111-1111-1111-111111111111", "role": "retouched_main"},
+                {"asset_id": "22222222-2222-2222-2222-222222222222", "role": "catalog_card"},
+            ],
+        },
+    )
+    assert norm.structured_value is not None
+    assert len(norm.structured_value["items"]) == 2

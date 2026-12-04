@@ -1,13 +1,31 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Trash2, Upload, X } from "lucide-react";
-import { api } from "../api/client";
+import { api, resolveAssetUrl, type ImageAssetRef } from "../api/client";
+
+function extractCandidateImages(
+  fields: Array<{ field_key: string; value: unknown }>,
+): ImageAssetRef[] {
+  const imgField = fields.find((f) => f.field_key === "images");
+  if (!imgField || !imgField.value || typeof imgField.value !== "object") return [];
+  const val = imgField.value as Record<string, unknown>;
+  if (Array.isArray(val.items)) {
+    return val.items.filter(
+      (it): it is ImageAssetRef => !!it && typeof it === "object" && typeof (it as ImageAssetRef).url === "string",
+    );
+  }
+  if (typeof val.url === "string") {
+    return [val as unknown as ImageAssetRef];
+  }
+  return [];
+}
 
 export function ImportsReviewPage() {
   const queryClient = useQueryClient();
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [sourceType, setSourceType] = useState("csv");
   const [file, setFile] = useState<File | null>(null);
+  const [previewImg, setPreviewImg] = useState<ImageAssetRef | null>(null);
 
   const { data: jobs = [], isLoading } = useQuery({
     queryKey: ["imports"],
@@ -202,8 +220,44 @@ export function ImportsReviewPage() {
                 </div>
               </div>
               <div className="muted" style={{ marginBottom: 8 }}>
-                候选字段：{c.fields.map((f) => `${f.field_key}=${String(f.value)}`).join("；") || "无"}
+                候选字段：
+                {c.fields
+                  .filter((f) => f.field_key !== "images")
+                  .map((f) =>
+                    `${f.field_key}=${typeof f.value === "object" ? JSON.stringify(f.value) : String(f.value)}`,
+                  )
+                  .join("；") || "无"}
               </div>
+              {(() => {
+                const imgs = extractCandidateImages(c.fields);
+                if (imgs.length === 0) return null;
+                return (
+                  <div className="row-flex" style={{ marginBottom: 10, gap: 10 }}>
+                    {imgs.map((img) => (
+                      <div
+                        key={img.asset_id}
+                        style={{
+                          border: "1px solid var(--border)",
+                          borderRadius: 8,
+                          padding: 6,
+                          background: "#fff",
+                          cursor: "pointer",
+                        }}
+                        onClick={() => setPreviewImg(img)}
+                      >
+                        <img
+                          src={resolveAssetUrl(img.url)}
+                          alt={img.caption || c.display_name}
+                          style={{ width: 84, height: 84, objectFit: "contain", display: "block" }}
+                        />
+                        <div className="muted" style={{ textAlign: "center", marginTop: 4 }}>
+                          {img.role || "product_photo"}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
               {c.review_status === "pending" && (
                 <div className="row-flex">
                   <button
@@ -240,6 +294,51 @@ export function ImportsReviewPage() {
               )}
             </div>
           ))}
+        </div>
+      )}
+
+      {previewImg && (
+        <div
+          onClick={() => setPreviewImg(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.72)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+            padding: 24,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "#fff",
+              borderRadius: 12,
+              padding: 16,
+              maxWidth: "85vw",
+              maxHeight: "88vh",
+              display: "flex",
+              flexDirection: "column",
+              gap: 10,
+            }}
+          >
+            <div className="row-flex" style={{ justifyContent: "space-between" }}>
+              <div>
+                <strong>{previewImg.caption || previewImg.filename || previewImg.asset_id}</strong>{" "}
+                {previewImg.role && <span className="badge badge-blue">{previewImg.role}</span>}
+              </div>
+              <button type="button" className="btn" onClick={() => setPreviewImg(null)}>
+                <X size={14} /> 关闭
+              </button>
+            </div>
+            <img
+              src={resolveAssetUrl(previewImg.url)}
+              alt={previewImg.caption || "preview"}
+              style={{ maxWidth: "80vw", maxHeight: "75vh", objectFit: "contain", borderRadius: 6 }}
+            />
+          </div>
         </div>
       )}
     </div>

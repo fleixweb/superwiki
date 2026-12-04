@@ -4,7 +4,9 @@ import uuid
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from sqlalchemy import select
 
+from superwiki_core.application.assets import format_asset_ref, ingest_local_image_path
 from superwiki_core.application.auth import ActorContext
 from superwiki_core.application.fields import list_latest_field_definitions
 from superwiki_core.application.importing import push_external_import_candidates
@@ -16,8 +18,10 @@ from superwiki_core.application.retrieval import (
     unified_search,
 )
 from superwiki_core.application.workflows import run_preset_workflow
+from superwiki_core.infrastructure.db.models.product import Product, ProductVersion
 from superwiki_core.infrastructure.db.session import async_session_factory
 from superwiki_core.infrastructure.providers.selector import get_embedding_selection
+from superwiki_core.infrastructure.storage import LocalFileStorage
 
 mcp = MCPServer("SuperWiki")
 
@@ -63,12 +67,28 @@ async def search_products(query: str, strategy: str = "hybrid_default", top_k: i
 
 @mcp.tool()
 async def get_product(product_id: str, version_id: str | None = None) -> dict[str, Any]:
-    """Get published product fields, schema snapshot, and metadata (never exposes drafts)."""
+    """Get published product fields, schema snapshot, and metadata (accepts UUID or model_code; never exposes drafts)."""
     async with async_session_factory() as session:
+        try:
+            pid = uuid.UUID(product_id)
+        except ValueError:
+            matched_ver = await session.scalar(
+                select(ProductVersion)
+                .join(Product, Product.current_published_version_id == ProductVersion.id)
+                .where(
+                    Product.is_deleted.is_(False),
+                    ProductVersion.model_code.ilike(product_id.strip()),
+                )
+                .limit(1)
+            )
+            if matched_ver is None:
+                raise ValueError(f"Published product not found for id/model_code: {product_id}") from None
+            pid = matched_ver.product_id
+        vid = uuid.UUID(version_id) if version_id and version_id.strip() else None
         return await get_published_product_detail(
             session,
-            product_id=uuid.UUID(product_id),
-            version_id=uuid.UUID(version_id) if version_id else None,
+            product_id=pid,
+            version_id=vid,
         )
 
 
@@ -108,13 +128,33 @@ async def run_workflow(workflow_key: str, query: str, top_k: int = 5) -> dict[st
 
 
 @mcp.tool()
+async def upload_image_asset(
+    file_path: str,
+    role: str = "product_photo",
+    caption: str | None = None,
+) -> dict[str, Any]:
+    """Ingest a local product image (e.g. PNG/JPEG/WebP, retouched white-background photo or catalog card) into SuperWiki media storage and return its asset_id and preview URL."""
+    storage = LocalFileStorage()
+    async with async_session_factory() as session:
+        asset = await ingest_local_image_path(
+            session,
+            storage=storage,
+            file_path=file_path,
+            role=role,
+            caption=caption,
+        )
+        await session.commit()
+        return format_asset_ref(asset, role=role, caption=caption)
+
+
+@mcp.tool()
 async def push_import_candidates(
     source_label: str,
     products: list[dict[str, Any]],
     source_type: str = "codex_skill",
     idempotency_key: str | None = None,
 ) -> dict[str, Any]:
-    """Push structured product candidates (e.g., from Codex/dsh vision) into admin review queue."""
+    """Push structured product candidates (optionally with `images`: list of `{path|asset_id, role, caption}`) into admin review queue."""
     actor = _default_local_agent_actor()
     async with async_session_factory() as session:
         job, cands, created = await push_external_import_candidates(
