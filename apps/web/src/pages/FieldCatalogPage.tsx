@@ -252,10 +252,10 @@ export function FieldCatalogPage() {
                       className="field-item"
                       key={f.field_key}
                       style={{
-                        border: "1px solid var(--border)",
+                        border: `1px solid ${isInternal ? "rgba(245, 158, 11, 0.25)" : "var(--border)"}`,
                         borderRadius: 8,
                         padding: "8px 10px",
-                        background: isInternal ? "#fafafa" : "#ffffff",
+                        background: isInternal ? "rgba(245, 158, 11, 0.05)" : "var(--surface-2)",
                         justifyContent: "space-between",
                       }}
                     >

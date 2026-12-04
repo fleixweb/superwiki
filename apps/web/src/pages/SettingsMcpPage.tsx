@@ -290,15 +290,7 @@ export function SettingsMcpPage() {
         </div>
 
         {(mode === "auto" || mode === "cloud") && (
-          <div
-            style={{
-              border: "1px solid var(--border)",
-              borderRadius: 8,
-              padding: 14,
-              marginBottom: 14,
-              background: "#f8fafc",
-            }}
-          >
+          <div className="sub-panel">
             <div className="row-flex" style={{ justifyContent: "space-between", marginBottom: 10 }}>
               <strong>
                 <Sparkles size={14} style={{ verticalAlign: "-2px" }} /> 云端高精语义（OpenAI 兼容接口，可选）
@@ -391,15 +383,7 @@ export function SettingsMcpPage() {
         )}
 
         {(mode === "auto" || mode === "local_onnx") && (
-          <div
-            style={{
-              border: "1px solid var(--border)",
-              borderRadius: 8,
-              padding: 14,
-              marginBottom: 14,
-              background: "#f8fafc",
-            }}
-          >
+          <div className="sub-panel">
             <div className="row-flex" style={{ justifyContent: "space-between", marginBottom: 10 }}>
               <strong>
                 <Cpu size={14} style={{ verticalAlign: "-2px" }} /> 本地轻量 ONNX 兜底（离线、零费用、算完释放内存）

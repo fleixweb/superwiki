@@ -419,12 +419,12 @@ export function ProductsPage() {
                             width: 44,
                             height: 44,
                             borderRadius: 6,
-                            border: "1px dashed var(--border)",
-                            background: "#fafafa",
+                            border: "1px dashed var(--border-strong)",
+                            background: "var(--surface-2)",
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
-                            color: "#a1a1aa",
+                            color: "var(--muted)",
                             fontSize: 11,
                           }}
                         >
@@ -637,7 +637,7 @@ export function ProductsPage() {
                                 border: "1px solid var(--border)",
                                 borderRadius: 8,
                                 padding: 6,
-                                background: "#fafafa",
+                                background: "var(--surface-2)",
                                 width: 112,
                               }}
                             >
@@ -649,7 +649,7 @@ export function ProductsPage() {
                                   width: "100%",
                                   height: 82,
                                   objectFit: "contain",
-                                  background: "#ffffff",
+                                  background: "rgba(255, 255, 255, 0.94)",
                                   borderRadius: 5,
                                   cursor: "pointer",
                                 }}
@@ -761,15 +761,16 @@ export function ProductsPage() {
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              background: "#ffffff",
+              background: "var(--surface)",
               borderRadius: 12,
-              border: "1px solid var(--border)",
+              border: "1px solid var(--border-strong)",
               padding: 16,
               maxWidth: "85vw",
               maxHeight: "88vh",
               display: "flex",
               flexDirection: "column",
               gap: 10,
+              boxShadow: "var(--shadow-md)",
             }}
           >
             <div className="row-flex" style={{ justifyContent: "space-between" }}>

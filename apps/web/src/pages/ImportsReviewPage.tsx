@@ -349,8 +349,8 @@ export function ImportsReviewPage() {
               <div
                 key={c.candidate_id}
                 style={{
-                  border: `1px solid ${warns.length > 0 ? "#f59e0b" : "var(--border)"}`,
-                  background: warns.length > 0 ? "#fffbeb" : "#fff",
+                  border: `1px solid ${warns.length > 0 ? "rgba(245, 158, 11, 0.35)" : "var(--border)"}`,
+                  background: warns.length > 0 ? "rgba(245, 158, 11, 0.06)" : "var(--surface-2)",
                   borderRadius: 8,
                   padding: 12,
                   marginBottom: 10,
@@ -396,7 +396,7 @@ export function ImportsReviewPage() {
                           border: "1px solid var(--border)",
                           borderRadius: 8,
                           padding: 6,
-                          background: "#fff",
+                          background: "var(--surface)",
                           cursor: "pointer",
                         }}
                         onClick={() => setPreviewImg(img)}
@@ -404,7 +404,14 @@ export function ImportsReviewPage() {
                         <AuthImage
                           src={img.url}
                           alt={img.caption || c.display_name}
-                          style={{ width: 84, height: 84, objectFit: "contain", display: "block" }}
+                          style={{
+                            width: 84,
+                            height: 84,
+                            objectFit: "contain",
+                            display: "block",
+                            background: "rgba(255, 255, 255, 0.94)",
+                            borderRadius: 5,
+                          }}
                         />
                         <div className="muted" style={{ textAlign: "center", marginTop: 4 }}>
                           {img.role || "product_photo"}
@@ -515,7 +522,8 @@ export function ImportsReviewPage() {
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              background: "#fff",
+              background: "var(--surface)",
+              border: "1px solid var(--border-strong)",
               borderRadius: 12,
               padding: 16,
               maxWidth: "85vw",
@@ -523,6 +531,7 @@ export function ImportsReviewPage() {
               display: "flex",
               flexDirection: "column",
               gap: 10,
+              boxShadow: "var(--shadow-md)",
             }}
           >
             <div className="row-flex" style={{ justifyContent: "space-between" }}>
