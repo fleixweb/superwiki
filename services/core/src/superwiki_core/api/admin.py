@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, File, Header, UploadFile
 from pydantic import BaseModel, Field
@@ -39,7 +39,11 @@ from superwiki_core.infrastructure.db.models.governance import AuditLog, ChangeP
 from superwiki_core.infrastructure.db.models.importing import AsyncTask, ImportCandidate, ImportJob
 from superwiki_core.infrastructure.db.models.product import Product, ProductVersion
 from superwiki_core.infrastructure.db.session import get_db_session
-from superwiki_core.infrastructure.providers.selector import get_embedding_selection
+from superwiki_core.infrastructure.providers.selector import (
+    get_embedding_selection,
+    get_embedding_settings_view,
+    update_embedding_settings,
+)
 from superwiki_core.infrastructure.storage import LocalFileStorage
 
 router = APIRouter(prefix="/api/v1/admin", tags=["Admin"])
@@ -567,6 +571,40 @@ async def admin_run_workflow(
     )
     await session.commit()
     return res
+
+
+class EmbeddingSettingsUpdatePayload(BaseModel):
+    embedding_mode: Literal["auto", "cloud", "local_onnx", "none"] | None = None
+    embedding_api_base: str | None = None
+    embedding_api_key: str | None = None
+    clear_embedding_api_key: bool = False
+    embedding_model: str | None = None
+    embedding_dimensions: int | None = Field(default=None, ge=32, le=4096)
+    local_embedding_enabled: bool | None = None
+    local_embedding_model: str | None = None
+    local_embedding_dimensions: int | None = Field(default=None, ge=32, le=4096)
+    local_embedding_cache_dir: str | None = None
+    local_embedding_hf_endpoint: str | None = None
+    local_embedding_idle_ttl_seconds: float | None = Field(default=None, ge=10.0, le=86400.0)
+
+
+@router.get("/settings/embedding")
+async def get_embedding_settings(
+    _actor: Annotated[ActorContext, Depends(require_admin_actor)],
+) -> dict[str, Any]:
+    return get_embedding_settings_view()
+
+
+@router.put("/settings/embedding")
+async def put_embedding_settings(
+    payload: EmbeddingSettingsUpdatePayload,
+    _actor: Annotated[ActorContext, Depends(require_admin_actor)],
+) -> dict[str, Any]:
+    updates = payload.model_dump(exclude_unset=True, exclude={"clear_embedding_api_key"})
+    return update_embedding_settings(
+        updates,
+        clear_embedding_api_key=payload.clear_embedding_api_key,
+    )
 
 
 @router.post("/indexes/rebuild")

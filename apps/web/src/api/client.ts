@@ -104,6 +104,33 @@ export interface WorkflowResponse {
   }>;
 }
 
+export interface EmbeddingSettingsView {
+  embedding_mode: "auto" | "cloud" | "local_onnx" | "none";
+  embedding_api_base: string | null;
+  has_embedding_api_key: boolean;
+  embedding_api_key_masked: string | null;
+  embedding_model: string;
+  embedding_dimensions: number;
+  local_embedding_enabled: boolean;
+  local_embedding_model: string;
+  local_embedding_dimensions: number;
+  local_embedding_cache_dir: string | null;
+  local_embedding_hf_endpoint: string | null;
+  local_embedding_idle_ttl_seconds: number;
+  active_provider: "openai_compatible" | "local_onnx" | "none";
+  active_model: string | null;
+  active_dimensions: number | null;
+  active_profile_key: string | null;
+  local_onnx_package_installed: boolean;
+  local_onnx_loaded: boolean;
+}
+
+export interface RebuildIndexesResponse {
+  rebuilt_products: number;
+  embedding_provider: string;
+  embedding_model: string | null;
+}
+
 const TOKEN_STORAGE_KEY = "superwiki_admin_token";
 const BASE_URL_STORAGE_KEY = "superwiki_api_base_url";
 
@@ -226,4 +253,15 @@ export const api = {
       body: JSON.stringify({ query, top_k: 5 }),
     }),
   listAuditLogs: () => request<AuditLogItem[]>("/api/v1/admin/audit-logs"),
+  getEmbeddingSettings: () =>
+    request<EmbeddingSettingsView>("/api/v1/admin/settings/embedding"),
+  updateEmbeddingSettings: (payload: Record<string, unknown>) =>
+    request<EmbeddingSettingsView>("/api/v1/admin/settings/embedding", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  rebuildIndexes: () =>
+    request<RebuildIndexesResponse>("/api/v1/admin/indexes/rebuild", {
+      method: "POST",
+    }),
 };

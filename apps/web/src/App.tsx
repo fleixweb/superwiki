@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Package,
   Search,
+  Settings,
   SlidersHorizontal,
 } from "lucide-react";
 import { api, detectDesktopRuntime, getApiConfig, setApiConfig } from "./api/client";
@@ -14,8 +15,9 @@ import { ImportsReviewPage } from "./pages/ImportsReviewPage";
 import { ProductsPage } from "./pages/ProductsPage";
 import { ProposalsMcpPage } from "./pages/ProposalsMcpPage";
 import { SearchRagAuditPage } from "./pages/SearchRagAuditPage";
+import { SettingsMcpPage } from "./pages/SettingsMcpPage";
 
-type TabKey = "dashboard" | "products" | "fields" | "imports" | "proposals" | "search";
+type TabKey = "dashboard" | "products" | "fields" | "imports" | "proposals" | "search" | "settings";
 
 export function App() {
   const queryClient = useQueryClient();
@@ -94,6 +96,13 @@ export function App() {
         >
           <Search size={16} /> 检索 / 问答 / 审计
         </button>
+        <button
+          type="button"
+          className={`nav-btn ${tab === "settings" ? "active" : ""}`}
+          onClick={() => setTab("settings")}
+        >
+          <Settings size={16} /> 检索与 MCP 设置
+        </button>
       </aside>
 
       <div className="main">
@@ -160,6 +169,7 @@ export function App() {
           {tab === "imports" && <ImportsReviewPage />}
           {tab === "proposals" && <ProposalsMcpPage />}
           {tab === "search" && <SearchRagAuditPage />}
+          {tab === "settings" && <SettingsMcpPage />}
         </main>
       </div>
     </div>

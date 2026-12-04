@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import pytest
 
@@ -12,7 +13,11 @@ from superwiki_core.infrastructure.providers.embedding import (
     IdleReleasingLocalOnnxEmbeddingProvider,
     OpenAICompatibleEmbeddingProvider,
 )
-from superwiki_core.infrastructure.providers.selector import resolve_embedding_selection
+from superwiki_core.infrastructure.providers.selector import (
+    get_embedding_settings_view,
+    resolve_embedding_selection,
+    update_embedding_settings,
+)
 
 
 def test_jieba_fts_tokenization_preserves_model_code() -> None:
@@ -124,3 +129,37 @@ def test_embedding_dual_safeguard_selector() -> None:
         )
     )
     assert isinstance(sel_forced_local.provider, IdleReleasingLocalOnnxEmbeddingProvider)
+
+
+def test_embedding_runtime_settings_persistence_and_masking(tmp_path: Path) -> None:
+    cfg = Settings(storage_root=str(tmp_path), embedding_mode="auto")
+
+    initial = get_embedding_settings_view(cfg)
+    assert initial["active_provider"] == "none"
+    assert initial["has_embedding_api_key"] is False
+
+    updated = update_embedding_settings(
+        {
+            "embedding_mode": "auto",
+            "embedding_api_base": "https://api.siliconflow.cn/v1",
+            "embedding_api_key": "sk-1234567890abcdef",
+            "embedding_model": "BAAI/bge-m3",
+            "embedding_dimensions": 1024,
+            "local_embedding_enabled": True,
+        },
+        cfg=cfg,
+    )
+    assert updated["active_provider"] == "openai_compatible"
+    assert updated["has_embedding_api_key"] is True
+    assert updated["embedding_api_key_masked"] == "sk-1****cdef"
+    assert (tmp_path / "runtime_settings.json").is_file()
+
+    # Empty api_key update keeps existing key intact
+    kept = update_embedding_settings({"embedding_api_key": "", "local_embedding_idle_ttl_seconds": 120.0}, cfg=cfg)
+    assert kept["has_embedding_api_key"] is True
+    assert kept["local_embedding_idle_ttl_seconds"] == 120.0
+
+    # Explicit clear falls back to local_onnx in auto mode
+    cleared = update_embedding_settings({}, clear_embedding_api_key=True, cfg=cfg)
+    assert cleared["has_embedding_api_key"] is False
+    assert cleared["active_provider"] == "local_onnx"
