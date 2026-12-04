@@ -1,8 +1,84 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ImagePlus, Plus, X } from "lucide-react";
-import { api, type ImageAssetRef } from "../api/client";
+import {
+  CheckCircle2,
+  ChevronRight,
+  Eye,
+  ImagePlus,
+  Lock,
+  Plus,
+  Search,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import {
+  api,
+  type FieldDefinitionItem,
+  type ImageAssetRef,
+  type ProductDetailFieldValue,
+} from "../api/client";
 import { AuthImage } from "../components/AuthImage";
+
+const GROUP_ORDER: Array<{ key: string; title: string }> = [
+  { key: "identity", title: "产品身份" },
+  { key: "attributes", title: "产品属性" },
+  { key: "specs_performance", title: "参数与性能" },
+  { key: "commercial", title: "商务条件" },
+  { key: "compliance_market", title: "合规与市场" },
+  { key: "packaging_logistics", title: "包装与物流" },
+  { key: "sales_knowledge", title: "销售知识" },
+  { key: "other", title: "扩展字段" },
+];
+
+function extractImagesFromField(fv?: ProductDetailFieldValue): ImageAssetRef[] {
+  if (!fv || !fv.value || typeof fv.value !== "object") return [];
+  const raw = fv.value as Record<string, unknown>;
+  if (Array.isArray(raw.items)) {
+    return raw.items.filter(
+      (it): it is ImageAssetRef => Boolean(it && typeof it === "object" && "asset_id" in it),
+    );
+  }
+  if ("asset_id" in raw && "url" in raw) {
+    return [raw as unknown as ImageAssetRef];
+  }
+  return [];
+}
+
+function formatFieldValue(fv: ProductDetailFieldValue): string {
+  const val = fv.value;
+  if (val === null || val === undefined || val === "") return "-";
+  if (typeof val === "number") {
+    return fv.unit ? `${val} ${fv.unit}` : String(val);
+  }
+  if (typeof val === "boolean") {
+    return val ? "是" : "否";
+  }
+  if (typeof val === "string") {
+    return fv.unit && !val.endsWith(fv.unit) ? `${val} ${fv.unit}` : val;
+  }
+  if (Array.isArray(val)) {
+    return val
+      .map((item) => (typeof item === "object" && item !== null ? JSON.stringify(item) : String(item)))
+      .join(" · ");
+  }
+  if (typeof val === "object") {
+    const obj = val as Record<string, unknown>;
+    if ("min" in obj && "max" in obj) {
+      const unit = (obj.unit as string | undefined) || fv.unit || "";
+      return `${obj.min} ~ ${obj.max}${unit ? ` ${unit}` : ""}`;
+    }
+    if ("length" in obj || "width" in obj || "height" in obj) {
+      const parts = [obj.length, obj.width, obj.height].filter((x) => x !== undefined && x !== null);
+      const unit = (obj.unit as string | undefined) || fv.unit || "";
+      return `${parts.join(" × ")}${unit ? ` ${unit}` : ""}`;
+    }
+    return Object.entries(obj)
+      .filter(([, v]) => v !== null && v !== undefined && v !== "")
+      .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`)
+      .join(" / ");
+  }
+  return String(val);
+}
 
 export function ProductsPage() {
   const queryClient = useQueryClient();
@@ -10,13 +86,52 @@ export function ProductsPage() {
     queryKey: ["products"],
     queryFn: api.listProducts,
   });
+  const { data: fieldCatalog = [] } = useQuery({
+    queryKey: ["fields"],
+    queryFn: api.listFields,
+  });
+
+  const [searchText, setSearchText] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
+  const [createOpen, setCreateOpen] = useState(false);
 
   const [displayName, setDisplayName] = useState("");
   const [modelCode, setModelCode] = useState("");
   const [material, setMaterial] = useState("");
   const [weight, setWeight] = useState("");
   const [weightUnit, setWeightUnit] = useState("kg");
+
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  const [audience, setAudience] = useState<"internal" | "external">("internal");
   const [previewImg, setPreviewImg] = useState<ImageAssetRef | null>(null);
+
+  const fieldMetaMap = useMemo(() => {
+    const map = new Map<string, FieldDefinitionItem>();
+    for (const f of fieldCatalog) {
+      map.set(f.field_key, f);
+    }
+    return map;
+  }, [fieldCatalog]);
+
+  const filteredProducts = useMemo(() => {
+    const kw = searchText.trim().toLowerCase();
+    return products.filter((p) => {
+      if (statusFilter === "published" && p.latest_status !== "published") return false;
+      if (statusFilter === "draft" && p.latest_status !== "draft") return false;
+      if (!kw) return true;
+      return (
+        p.display_name.toLowerCase().includes(kw) ||
+        (p.model_code || "").toLowerCase().includes(kw) ||
+        (p.product_code || "").toLowerCase().includes(kw)
+      );
+    });
+  }, [products, searchText, statusFilter]);
+
+  const detailQuery = useQuery({
+    queryKey: ["product-detail", selectedProductId, audience],
+    queryFn: () => api.getProductDetail(selectedProductId!, audience),
+    enabled: Boolean(selectedProductId),
+  });
 
   const createMutation = useMutation({
     mutationFn: api.createProduct,
@@ -26,17 +141,28 @@ export function ProductsPage() {
       setModelCode("");
       setMaterial("");
       setWeight("");
+      setCreateOpen(false);
     },
   });
 
   const publishMutation = useMutation({
     mutationFn: ({ pid, vid }: { pid: string; vid: string }) => api.publishVersion(pid, vid),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["products"] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+      if (selectedProductId) {
+        queryClient.invalidateQueries({ queryKey: ["product-detail", selectedProductId] });
+      }
+    },
   });
 
   const uploadImgMutation = useMutation({
     mutationFn: ({ pid, file }: { pid: string; file: File }) => api.uploadProductImage(pid, file),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["products"] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+      if (selectedProductId) {
+        queryClient.invalidateQueries({ queryKey: ["product-detail", selectedProductId] });
+      }
+    },
   });
 
   const handleCreate = () => {
@@ -52,142 +178,307 @@ export function ProductsPage() {
     });
   };
 
+  const detail = detailQuery.data;
+  const internalKeySet = useMemo(
+    () => new Set(detail?.internal_only_keys || []),
+    [detail?.internal_only_keys],
+  );
+
+  const groupedProperties = useMemo(() => {
+    if (!detail) return [];
+    const buckets = new Map<
+      string,
+      Array<{ key: string; label: string; valueText: string; isInternal: boolean }>
+    >();
+    const snapshotFields = detail.schema_snapshot?.fields || {};
+
+    for (const [key, fv] of Object.entries(detail.fields || {})) {
+      if (key === "images") continue;
+      const meta = fieldMetaMap.get(key);
+      const snap = snapshotFields[key];
+      const groupKey = meta?.group_key || snap?.group_key || "other";
+      const label =
+        meta?.label_i18n?.zh ||
+        meta?.label_i18n?.["zh-CN"] ||
+        snap?.label_i18n?.zh ||
+        snap?.label_i18n?.["zh-CN"] ||
+        meta?.label_i18n?.en ||
+        key;
+      const valueText = formatFieldValue(fv);
+      if (valueText === "-") continue;
+      const list = buckets.get(groupKey) || [];
+      list.push({
+        key,
+        label,
+        valueText,
+        isInternal: internalKeySet.has(key),
+      });
+      buckets.set(groupKey, list);
+    }
+
+    return GROUP_ORDER.filter((g) => (buckets.get(g.key)?.length || 0) > 0).map((g) => ({
+      ...g,
+      rows: buckets.get(g.key) || [],
+    }));
+  }, [detail, fieldMetaMap, internalKeySet]);
+
+  const detailImages = useMemo(
+    () => extractImagesFromField(detail?.fields?.images),
+    [detail?.fields?.images],
+  );
+
+  const publishedCount = products.filter((p) => p.latest_status === "published").length;
+  const draftCount = products.filter((p) => p.latest_status === "draft").length;
+
   return (
     <div>
-      <div className="card">
-        <h3 className="card-title" style={{ marginBottom: 12 }}>
-          快速新建产品草稿
-        </h3>
-        <div className="row-flex" style={{ marginBottom: 10 }}>
-          <input
-            className="input"
-            placeholder="产品名称（必填）"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-          />
-          <input
-            className="input"
-            placeholder="型号（如 SW-3000X）"
-            value={modelCode}
-            onChange={(e) => setModelCode(e.target.value)}
-          />
-          <input
-            className="input"
-            placeholder="材质（如 304不锈钢）"
-            value={material}
-            onChange={(e) => setMaterial(e.target.value)}
-          />
-          <input
-            className="input"
-            style={{ width: 110 }}
-            type="number"
-            placeholder="重量"
-            value={weight}
-            onChange={(e) => setWeight(e.target.value)}
-          />
-          <select className="select" value={weightUnit} onChange={(e) => setWeightUnit(e.target.value)}>
-            <option value="kg">kg</option>
-            <option value="g">g</option>
-            <option value="lb">lb</option>
-          </select>
+      {/* Toolbar */}
+      <div className="card" style={{ padding: "14px 16px" }}>
+        <div className="row-flex" style={{ justifyContent: "space-between", gap: 12 }}>
+          <div className="row-flex" style={{ gap: 10 }}>
+            <div className="input-icon-wrap">
+              <Search size={14} />
+              <input
+                className="input"
+                style={{ width: 250 }}
+                placeholder="搜索产品名称或型号..."
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+              />
+            </div>
+
+            <div className="segmented" role="tablist" aria-label="状态筛选">
+              <button
+                type="button"
+                className={`seg-btn ${statusFilter === "all" ? "active" : ""}`}
+                onClick={() => setStatusFilter("all")}
+              >
+                全部 ({products.length})
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${statusFilter === "published" ? "active" : ""}`}
+                onClick={() => setStatusFilter("published")}
+              >
+                已发布 ({publishedCount})
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${statusFilter === "draft" ? "active" : ""}`}
+                onClick={() => setStatusFilter("draft")}
+              >
+                草稿 ({draftCount})
+              </button>
+            </div>
+          </div>
+
           <button
             type="button"
             className="btn btn-primary"
-            disabled={!displayName.trim() || createMutation.isPending}
-            onClick={handleCreate}
+            onClick={() => setCreateOpen((v) => !v)}
           >
-            <Plus size={14} /> 创建草稿
+            <Plus size={14} /> 新建产品草稿
           </button>
         </div>
-        {createMutation.isError && (
-          <div className="badge-red" style={{ padding: 8 }}>
-            {(createMutation.error as Error).message}
+
+        {createOpen && (
+          <div
+            style={{
+              marginTop: 14,
+              paddingTop: 14,
+              borderTop: "1px solid var(--border)",
+            }}
+          >
+            <div className="row-flex" style={{ gap: 8 }}>
+              <input
+                className="input"
+                style={{ width: 200 }}
+                placeholder="产品名称（必填）"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+              />
+              <input
+                className="input"
+                style={{ width: 150 }}
+                placeholder="型号（如 SW-3000X）"
+                value={modelCode}
+                onChange={(e) => setModelCode(e.target.value)}
+              />
+              <input
+                className="input"
+                style={{ width: 150 }}
+                placeholder="材质（如 304不锈钢）"
+                value={material}
+                onChange={(e) => setMaterial(e.target.value)}
+              />
+              <input
+                className="input"
+                style={{ width: 96 }}
+                type="number"
+                placeholder="重量"
+                value={weight}
+                onChange={(e) => setWeight(e.target.value)}
+              />
+              <select
+                className="select"
+                value={weightUnit}
+                onChange={(e) => setWeightUnit(e.target.value)}
+              >
+                <option value="kg">kg</option>
+                <option value="g">g</option>
+                <option value="lb">lb</option>
+              </select>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!displayName.trim() || createMutation.isPending}
+                onClick={handleCreate}
+              >
+                保存草稿
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setCreateOpen(false)}
+              >
+                取消
+              </button>
+            </div>
+            {createMutation.isError && (
+              <div className="badge badge-red" style={{ marginTop: 10 }}>
+                {(createMutation.error as Error).message}
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      <div className="card">
-        <h3 className="card-title" style={{ marginBottom: 12 }}>
-          产品知识库（草稿与已发布版本严格隔离）
-        </h3>
-        {isLoading && <div className="muted">加载中...</div>}
-        {error && <div className="badge-red">{(error as Error).message}</div>}
+      {/* Product Table */}
+      <div className="card" style={{ padding: 0, overflow: "hidden" }}>
+        {isLoading && (
+          <div className="muted" style={{ padding: 20 }}>
+            加载产品列表...
+          </div>
+        )}
+        {error && (
+          <div className="badge badge-red" style={{ margin: 16 }}>
+            {(error as Error).message}
+          </div>
+        )}
         {uploadImgMutation.isError && (
-          <div className="badge-red" style={{ padding: 8, marginBottom: 10 }}>
+          <div className="badge badge-red" style={{ margin: 16 }}>
             上传图片失败：{(uploadImgMutation.error as Error).message}
           </div>
         )}
+
         <table className="table">
           <thead>
             <tr>
-              <th style={{ width: 140 }}>产品图片</th>
+              <th style={{ width: 84, paddingLeft: 18 }}>缩略图</th>
               <th>产品名称</th>
-              <th>型号</th>
-              <th>最新版本</th>
-              <th>状态</th>
-              <th>操作</th>
+              <th style={{ width: 170 }}>公开型号</th>
+              <th style={{ width: 84 }}>版本</th>
+              <th style={{ width: 100 }}>状态</th>
+              <th style={{ width: 210, textAlign: "right", paddingRight: 18 }}>操作</th>
             </tr>
           </thead>
           <tbody>
-            {products.map((p) => {
+            {filteredProducts.map((p) => {
               const imgs = p.images || [];
+              const isSelected = selectedProductId === p.product_id;
               return (
-                <tr key={p.product_id}>
-                  <td>
+                <tr
+                  key={p.product_id}
+                  className={`clickable-row ${isSelected ? "selected-row" : ""}`}
+                  onClick={() => {
+                    setSelectedProductId(p.product_id);
+                    setAudience("internal");
+                  }}
+                >
+                  <td style={{ paddingLeft: 18 }} onClick={(e) => e.stopPropagation()}>
                     <div className="row-flex" style={{ gap: 6 }}>
-                      {imgs.slice(0, 2).map((img) => (
+                      {imgs.length > 0 ? (
                         <AuthImage
-                          key={img.asset_id}
-                          src={img.url}
-                          alt={img.caption || p.display_name}
-                          title={`${img.role || "product_photo"}（点击查看大图）`}
-                          onClick={() => setPreviewImg(img)}
+                          src={imgs[0].url}
+                          alt={imgs[0].caption || p.display_name}
+                          title="点击查看大图"
+                          onClick={() => setPreviewImg(imgs[0])}
                           style={{
-                            width: 52,
-                            height: 52,
+                            width: 44,
+                            height: 44,
                             objectFit: "contain",
-                            background: "#fff",
+                            background: "#ffffff",
                             border: "1px solid var(--border)",
                             borderRadius: 6,
                             cursor: "pointer",
                           }}
                         />
-                      ))}
-                      {imgs.length > 2 && <span className="badge">+{imgs.length - 2}</span>}
-                      {imgs.length === 0 && <span className="muted">暂无图片</span>}
+                      ) : (
+                        <div
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 6,
+                            border: "1px dashed var(--border)",
+                            background: "#fafafa",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            color: "#a1a1aa",
+                            fontSize: 11,
+                          }}
+                        >
+                          无图
+                        </div>
+                      )}
+                      {imgs.length > 1 && <span className="muted">+{imgs.length - 1}</span>}
                     </div>
                   </td>
                   <td>
-                    <strong>{p.display_name}</strong>
-                    <div className="muted">{p.product_id}</div>
+                    <div style={{ fontWeight: 550, color: "var(--text)" }}>{p.display_name}</div>
+                    <div className="muted" style={{ fontSize: 11.5 }}>
+                      更新于 {new Date(p.updated_at).toLocaleDateString()}
+                    </div>
                   </td>
-                  <td>{p.model_code || "-"}</td>
-                  <td>v{p.latest_version_number}</td>
                   <td>
-                    <span
-                      className={`badge ${
-                        p.latest_status === "published" ? "badge-green" : "badge-amber"
-                      }`}
-                    >
-                      {p.latest_status || "unknown"}
+                    {p.model_code ? (
+                      <span className="mono-chip">{p.model_code}</span>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
+                  <td>
+                    <span className="mono-chip">v{p.latest_version_number}</span>
+                  </td>
+                  <td>
+                    <span className="status-dot-label">
+                      <span
+                        className={`dot ${
+                          p.latest_status === "published" ? "dot-green" : "dot-amber"
+                        }`}
+                      />
+                      {p.latest_status === "published" ? "已发布" : "草稿"}
                     </span>
                   </td>
-                  <td>
-                    <div className="row-flex">
+                  <td
+                    style={{ textAlign: "right", paddingRight: 18 }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="row-flex" style={{ justifyContent: "flex-end", gap: 6 }}>
                       {p.latest_status === "draft" && p.latest_version_id && (
                         <button
                           type="button"
-                          className="btn btn-primary"
+                          className="btn btn-sm btn-primary"
                           disabled={publishMutation.isPending}
                           onClick={() =>
                             publishMutation.mutate({ pid: p.product_id, vid: p.latest_version_id! })
                           }
                         >
-                          <CheckCircle2 size={14} /> 确认发布正式版本
+                          <CheckCircle2 size={13} /> 发布
                         </button>
                       )}
-                      <label className="btn" style={{ cursor: "pointer" }}>
-                        <ImagePlus size={14} /> 传图
+                      <label className="btn btn-sm" style={{ cursor: "pointer" }}>
+                        <ImagePlus size={13} /> 传图
                         <input
                           type="file"
                           accept="image/png,image/jpeg,image/webp,image/gif"
@@ -199,15 +490,25 @@ export function ProductsPage() {
                           }}
                         />
                       </label>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => {
+                          setSelectedProductId(p.product_id);
+                          setAudience("internal");
+                        }}
+                      >
+                        详情 <ChevronRight size={13} />
+                      </button>
                     </div>
                   </td>
                 </tr>
               );
             })}
-            {!isLoading && products.length === 0 && (
+            {!isLoading && filteredProducts.length === 0 && (
               <tr>
-                <td colSpan={6} className="muted">
-                  暂无产品，请新建草稿或从资料导入审核生成。
+                <td colSpan={6} className="muted" style={{ padding: 28, textAlign: "center" }}>
+                  没有匹配的产品记录。
                 </td>
               </tr>
             )}
@@ -215,13 +516,241 @@ export function ProductsPage() {
         </table>
       </div>
 
+      {/* Slide-over Product Detail Sheet */}
+      {selectedProductId && (
+        <div className="drawer-backdrop" onClick={() => setSelectedProductId(null)}>
+          <div className="drawer-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-header">
+              <div className="row-flex" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+                <div style={{ minWidth: 0 }}>
+                  <div className="row-flex" style={{ gap: 8, marginBottom: 4 }}>
+                    <h3 style={{ margin: 0, fontSize: 17, fontWeight: 650, letterSpacing: "-0.02em" }}>
+                      {detail?.display_name || "加载产品详情..."}
+                    </h3>
+                  </div>
+                  <div className="row-flex" style={{ gap: 8 }}>
+                    {detail?.model_code && <span className="mono-chip">{detail.model_code}</span>}
+                    {detail && <span className="mono-chip">v{detail.version_number}</span>}
+                    {detail && (
+                      <span className="status-dot-label">
+                        <span
+                          className={`dot ${
+                            detail.status === "published" ? "dot-green" : "dot-amber"
+                          }`}
+                        />
+                        {detail.status === "published" ? "正式版本" : "草稿版本"}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  aria-label="关闭详情"
+                  onClick={() => setSelectedProductId(null)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {/* Audience Switcher */}
+              <div className="row-flex" style={{ justifyContent: "space-between" }}>
+                <div className="segmented" role="tablist" aria-label="视角切换">
+                  <button
+                    type="button"
+                    className={`seg-btn ${audience === "internal" ? "active" : ""}`}
+                    onClick={() => setAudience("internal")}
+                  >
+                    <Eye size={13} /> 内部视角（全量）
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg-btn ${audience === "external" ? "active" : ""}`}
+                    onClick={() => setAudience("external")}
+                  >
+                    <ShieldCheck size={13} /> 客户视角（防跳单预览）
+                  </button>
+                </div>
+
+                {detail?.status === "draft" && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    disabled={publishMutation.isPending}
+                    onClick={() =>
+                      publishMutation.mutate({ pid: detail.product_id, vid: detail.version_id })
+                    }
+                  >
+                    <CheckCircle2 size={13} /> 确认发布正式版
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="drawer-body">
+              {detailQuery.isLoading && <div className="muted">正在加载产品属性表...</div>}
+              {detailQuery.isError && (
+                <div className="badge badge-red">{(detailQuery.error as Error).message}</div>
+              )}
+
+              {detail && (
+                <>
+                  {audience === "external" && (
+                    <div className="alert-banner" style={{ marginBottom: 18 }}>
+                      <ShieldCheck size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+                      <div>
+                        <strong>客户视角防跳单预览已开启</strong>：所有标记为「仅内部」的字段（如供应商名、底价、原厂型号、未脱敏画册原页
+                        <span className="mono-chip" style={{ margin: "0 4px" }}>
+                          catalog_card
+                        </span>
+                        ）均已在后端物理剥离，对外 AI 客服与外贸客户仅可见下方内容。
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Image Gallery */}
+                  <div className="prop-group">
+                    <div className="prop-group-title">
+                      <span>产品图库 ({detailImages.length})</span>
+                      <label className="btn btn-sm" style={{ cursor: "pointer" }}>
+                        <ImagePlus size={12} /> 添加图片
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          style={{ display: "none" }}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) uploadImgMutation.mutate({ pid: detail.product_id, file: f });
+                            e.currentTarget.value = "";
+                          }}
+                        />
+                      </label>
+                    </div>
+                    {detailImages.length > 0 ? (
+                      <div className="row-flex" style={{ gap: 10 }}>
+                        {detailImages.map((img) => {
+                          const isInternalImg = img.role === "catalog_card";
+                          return (
+                            <div
+                              key={img.asset_id}
+                              style={{
+                                border: "1px solid var(--border)",
+                                borderRadius: 8,
+                                padding: 6,
+                                background: "#fafafa",
+                                width: 112,
+                              }}
+                            >
+                              <AuthImage
+                                src={img.url}
+                                alt={img.caption || detail.display_name}
+                                onClick={() => setPreviewImg(img)}
+                                style={{
+                                  width: "100%",
+                                  height: 82,
+                                  objectFit: "contain",
+                                  background: "#ffffff",
+                                  borderRadius: 5,
+                                  cursor: "pointer",
+                                }}
+                              />
+                              <div
+                                className="muted"
+                                style={{
+                                  marginTop: 5,
+                                  fontSize: 11,
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: 4,
+                                }}
+                              >
+                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  {img.role === "catalog_card" ? "画册原页" : "商品主图"}
+                                </span>
+                                {isInternalImg && <Lock size={11} aria-label="仅内部可见" />}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="muted" style={{ padding: "8px 0" }}>
+                        {audience === "external"
+                          ? "当前无可对外展示的商品主图（画册原页已自动隐藏）。"
+                          : "暂无图片，可点击右上角「添加图片」或通过 MCP 上传。"}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Continuous Property Sheet */}
+                  {groupedProperties.map((group) => (
+                    <div key={group.key} className="prop-group">
+                      <h4 className="prop-group-title">{group.title}</h4>
+                      <div className="prop-sheet">
+                        {group.rows.map((row) => (
+                          <div key={row.key} className="prop-row">
+                            <div className="prop-key">
+                              <span>{row.label}</span>
+                              {row.isInternal && (
+                                <span className="badge" title="仅内部可见，对外检索自动隐藏">
+                                  <Lock size={10} /> 内部
+                                </span>
+                              )}
+                            </div>
+                            <div className="prop-val">{row.valueText}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+
+                  {groupedProperties.length === 0 && (
+                    <div className="muted" style={{ padding: "12px 0" }}>
+                      暂无已填写的结构化字段。
+                    </div>
+                  )}
+
+                  {/* Version History */}
+                  <div className="prop-group" style={{ marginTop: 28 }}>
+                    <h4 className="prop-group-title">版本记录 ({detail.versions.length})</h4>
+                    <div className="prop-sheet">
+                      {detail.versions.map((v) => (
+                        <div key={v.version_id} className="prop-row">
+                          <div className="prop-key">
+                            <span className="mono-chip">v{v.version_number}</span>
+                            <span className="status-dot-label">
+                              <span
+                                className={`dot ${v.status === "published" ? "dot-green" : "dot-amber"}`}
+                              />
+                              {v.status === "published" ? "已发布" : "草稿"}
+                            </span>
+                          </div>
+                          <div className="prop-val muted">
+                            {v.published_at
+                              ? `发布于 ${new Date(v.published_at).toLocaleString()}`
+                              : "未发布草稿"}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox */}
       {previewImg && (
         <div
           onClick={() => setPreviewImg(null)}
           style={{
             position: "fixed",
             inset: 0,
-            background: "rgba(15, 23, 42, 0.72)",
+            background: "rgba(9, 9, 11, 0.72)",
+            backdropFilter: "blur(3px)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -232,8 +761,9 @@ export function ProductsPage() {
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              background: "#fff",
+              background: "#ffffff",
               borderRadius: 12,
+              border: "1px solid var(--border)",
               padding: 16,
               maxWidth: "85vw",
               maxHeight: "88vh",
@@ -243,11 +773,11 @@ export function ProductsPage() {
             }}
           >
             <div className="row-flex" style={{ justifyContent: "space-between" }}>
-              <div>
-                <strong>{previewImg.caption || previewImg.filename || previewImg.asset_id}</strong>{" "}
-                {previewImg.role && <span className="badge badge-blue">{previewImg.role}</span>}
+              <div className="row-flex">
+                <strong>{previewImg.caption || previewImg.filename || previewImg.asset_id}</strong>
+                {previewImg.role && <span className="mono-chip">{previewImg.role}</span>}
               </div>
-              <button type="button" className="btn" onClick={() => setPreviewImg(null)}>
+              <button type="button" className="btn btn-sm" onClick={() => setPreviewImg(null)}>
                 <X size={14} /> 关闭
               </button>
             </div>

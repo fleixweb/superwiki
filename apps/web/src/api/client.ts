@@ -35,6 +35,44 @@ export interface ProductListItem {
   updated_at: string;
 }
 
+export interface ProductDetailFieldValue {
+  value: unknown;
+  unit?: string | null;
+  value_type?: string | null;
+  confidence?: number | null;
+}
+
+export interface ProductDetailResponse {
+  product_id: string;
+  product_code: string | null;
+  version_id: string;
+  version_number: number;
+  status: string;
+  display_name: string;
+  model_code: string | null;
+  audience: "internal" | "external";
+  published_at: string | null;
+  fields: Record<string, ProductDetailFieldValue>;
+  schema_snapshot?: {
+    fields?: Record<
+      string,
+      {
+        group_key?: string;
+        value_type?: string;
+        label_i18n?: Record<string, string>;
+        standard_unit?: string | null;
+      }
+    >;
+  };
+  internal_only_keys: string[];
+  versions: Array<{
+    version_id: string;
+    version_number: number;
+    status: string;
+    published_at: string | null;
+  }>;
+}
+
 export interface ImportJobItem {
   import_job_id: string;
   source_type: string;
@@ -93,6 +131,14 @@ export interface AuditLogItem {
   error_code: string | null;
 }
 
+export interface SearchMatchedField {
+  field_key: string;
+  label?: string;
+  value: unknown;
+  unit?: string | null;
+  status?: string;
+}
+
 export interface SearchResponse {
   items: Array<{
     product_id: string;
@@ -103,6 +149,12 @@ export interface SearchResponse {
     is_published: boolean;
     score: number;
     matched_blocks: Array<{ block_type: string; snippet: string; source: string; score: number }>;
+    matched_fields?: SearchMatchedField[];
+    filter_evaluation?: {
+      matched?: Array<{ field_key: string; operator?: string; expected?: unknown; actual?: unknown }>;
+      unknown?: Array<{ field_key: string; reason?: string }>;
+      unmatched?: Array<{ field_key: string; expected?: unknown; actual?: unknown }>;
+    };
     matched_relations: Array<{ subject_id: string; predicate: string; object_id: string }>;
   }>;
   total: number;
@@ -115,11 +167,14 @@ export interface WorkflowResponse {
   is_draft: boolean;
   answer_type: string;
   content: string;
+  evidence_gaps?: string[];
   citations: Array<{
     product_id: string;
     product_version_id: string;
+    version_number?: number;
     product_name: string;
     model_code: string | null;
+    matched_fields?: SearchMatchedField[];
   }>;
 }
 
@@ -276,6 +331,10 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   listProducts: () => request<ProductListItem[]>("/api/v1/admin/products"),
+  getProductDetail: (productId: string, audience: "internal" | "external" = "internal") =>
+    request<ProductDetailResponse>(
+      `/api/v1/admin/products/${productId}?audience=${encodeURIComponent(audience)}`,
+    ),
   createProduct: (payload: Record<string, unknown>) =>
     request<{ product_id: string; version_id: string }>("/api/v1/admin/products", {
       method: "POST",

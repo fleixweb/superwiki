@@ -34,6 +34,9 @@ from superwiki_core.application.indexing import (
 )
 from superwiki_core.application.products import (
     create_product_draft,
+    get_internal_only_field_keys,
+    get_published_product_detail,
+    get_version_fields_map,
     publish_product_version,
     update_draft_fields,
 )
@@ -241,6 +244,94 @@ async def list_products(
             }
         )
     return items
+
+
+@router.get("/products/{product_id}")
+async def get_admin_product_detail(
+    product_id: uuid.UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    _actor: Annotated[ActorContext, Depends(require_admin_actor)],
+    audience: Literal["internal", "external"] = "internal",
+) -> dict[str, Any]:
+    product = await session.get(Product, product_id)
+    if product is None or product.is_deleted:
+        raise DomainServiceError("NOT_FOUND", "Product not found.", status_code=404)
+
+    versions = list(
+        (
+            await session.scalars(
+                select(ProductVersion)
+                .where(ProductVersion.product_id == product.id)
+                .order_by(desc(ProductVersion.version_number))
+            )
+        ).all()
+    )
+    if not versions:
+        raise DomainServiceError("NOT_FOUND", "Product version not found.", status_code=404)
+
+    internal_keys, _ = await get_internal_only_field_keys(session)
+    if audience == "external" and product.current_published_version_id is not None:
+        detail = await get_published_product_detail(
+            session,
+            product_id=product.id,
+            audience="external",
+        )
+    else:
+        latest = versions[0]
+        if latest.status == "published":
+            detail = await get_published_product_detail(
+                session,
+                product_id=product.id,
+                version_id=latest.id,
+                audience=audience,
+            )
+        else:
+            fields_map = await get_version_fields_map(session, latest.id)
+            if audience == "external":
+                fields_map = {k: v for k, v in fields_map.items() if k not in internal_keys}
+                if "images" in fields_map and isinstance(fields_map["images"].get("value"), dict):
+                    raw_img = fields_map["images"]["value"]
+                    raw_items = raw_img.get("items")
+                    if isinstance(raw_items, list):
+                        pub_items = [
+                            it
+                            for it in raw_items
+                            if isinstance(it, dict)
+                            and it.get("visibility") != "internal_only"
+                            and it.get("role") != "catalog_card"
+                        ]
+                        if pub_items:
+                            fields_map["images"] = {
+                                **fields_map["images"],
+                                "value": {"asset_id": pub_items[0].get("asset_id"), "items": pub_items},
+                            }
+                        else:
+                            fields_map.pop("images", None)
+            detail = {
+                "product_id": str(product.id),
+                "product_code": product.product_code,
+                "version_id": str(latest.id),
+                "version_number": latest.version_number,
+                "status": latest.status,
+                "display_name": latest.display_name,
+                "model_code": latest.model_code,
+                "audience": audience,
+                "published_at": None,
+                "fields": fields_map,
+                "schema_snapshot": latest.schema_snapshot_jsonb or {"fields": {}},
+            }
+
+    detail["internal_only_keys"] = sorted(internal_keys)
+    detail["versions"] = [
+        {
+            "version_id": str(v.id),
+            "version_number": v.version_number,
+            "status": v.status,
+            "published_at": v.published_at.isoformat() if v.published_at else None,
+        }
+        for v in versions
+    ]
+    return detail
 
 
 @router.post("/products", status_code=201)

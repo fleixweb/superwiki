@@ -254,29 +254,30 @@ export function FieldCatalogPage() {
                       style={{
                         border: "1px solid var(--border)",
                         borderRadius: 8,
-                        padding: "7px 10px",
-                        background: isInternal ? "#fffbeb" : isCustom ? "#f0f9ff" : "#f8fafc",
+                        padding: "8px 10px",
+                        background: isInternal ? "#fafafa" : "#ffffff",
                         justifyContent: "space-between",
                       }}
                     >
                       <div className="row-flex" style={{ gap: 6 }}>
-                        <span style={{ fontWeight: 500 }}>{f.label_i18n.zh || f.field_key}</span>
-                        <code className="muted">{f.field_key}</code>
-                        <span className="muted">({f.value_type})</span>
-                        {f.standard_unit && <span className="badge">{f.standard_unit}</span>}
-                        {isCustom && <span className="badge badge-blue">自定义</span>}
+                        <span style={{ fontWeight: 550, color: "var(--text)" }}>
+                          {f.label_i18n.zh || f.field_key}
+                        </span>
+                        <span className="mono-chip">{f.field_key}</span>
+                        {f.standard_unit && <span className="muted">{f.standard_unit}</span>}
+                        {isCustom && <span className="badge">自定义</span>}
                       </div>
                       <button
                         type="button"
-                        className="btn"
-                        style={{ padding: "3px 8px", fontSize: 12 }}
+                        className="btn btn-sm"
                         title="切换该字段在对外 MCP / 官网客服接口中是否隐藏（防跳单）"
                         disabled={toggleVisibilityMutation.isPending}
                         onClick={() => toggleVisibilityMutation.mutate({ field: f })}
                       >
                         {isInternal ? (
                           <>
-                            <EyeOff size={12} /> 仅内部可见
+                            <span className="dot dot-amber" />
+                            <EyeOff size={12} /> 仅内部
                           </>
                         ) : (
                           <>
