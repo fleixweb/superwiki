@@ -137,12 +137,23 @@ async def ingest_local_image_path(
     )
 
 
-def format_asset_ref(asset: Asset, *, role: str | None = None, caption: str | None = None) -> dict[str, Any]:
+def format_asset_ref(
+    asset: Asset,
+    *,
+    role: str | None = None,
+    caption: str | None = None,
+    visibility: str | None = None,
+) -> dict[str, Any]:
     meta = asset.metadata_jsonb or {}
+    eff_role = role or meta.get("role") or "product_photo"
+    eff_visibility = visibility or meta.get("visibility") or (
+        "internal_only" if eff_role == "catalog_card" else "public"
+    )
     return {
         "asset_id": str(asset.id),
         "url": f"/api/v1/assets/{asset.id}",
-        "role": role or meta.get("role") or "product_photo",
+        "role": eff_role,
+        "visibility": eff_visibility,
         "filename": asset.original_filename,
         "mime_type": asset.mime_type,
         "byte_size": asset.byte_size,

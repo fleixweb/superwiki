@@ -345,13 +345,67 @@ async def get_version_fields_map(
     return {fv.field_key: _extract_display_value(fv) for fv in fvs}
 
 
+async def get_internal_only_field_keys(session: AsyncSession) -> tuple[set[str], set[str]]:
+    """Return (internal_field_keys, internal_labels) for all latest fields marked internal_only."""
+    rows = list(
+        (
+            await session.scalars(
+                select(FieldDefinition).order_by(
+                    FieldDefinition.field_key.asc(),
+                    desc(FieldDefinition.definition_version),
+                )
+            )
+        ).all()
+    )
+    seen: set[str] = set()
+    internal_keys: set[str] = set()
+    internal_labels: set[str] = set()
+    for r in rows:
+        if r.field_key in seen:
+            continue
+        seen.add(r.field_key)
+        caps = r.capabilities_jsonb or {}
+        if caps.get("visibility") == "internal_only":
+            internal_keys.add(r.field_key)
+            for lbl in (r.label_i18n or {}).values():
+                if isinstance(lbl, str) and lbl.strip():
+                    internal_labels.add(lbl.strip())
+            internal_labels.add(r.field_key)
+    return internal_keys, internal_labels
+
+
+def _filter_external_images(raw_val: Any) -> Any:
+    if not isinstance(raw_val, dict):
+        return raw_val
+    items = raw_val.get("items")
+    if isinstance(items, list):
+        public_items = [
+            it
+            for it in items
+            if isinstance(it, dict)
+            and it.get("visibility") != "internal_only"
+            and it.get("role") != "catalog_card"
+        ]
+        if not public_items:
+            return None
+        return {"asset_id": public_items[0].get("asset_id"), "items": public_items}
+    if raw_val.get("visibility") == "internal_only" or raw_val.get("role") == "catalog_card":
+        return None
+    return raw_val
+
+
 async def get_published_product_detail(
     session: AsyncSession,
     *,
     product_id: uuid.UUID,
     version_id: uuid.UUID | None = None,
+    audience: str = "external",
 ) -> dict[str, Any]:
-    """Read published product version only. Never exposes drafts."""
+    """Read published product version only. Never exposes drafts.
+
+    When audience == 'external', physically strips all fields marked `internal_only`
+    and internal-only images (e.g. raw `catalog_card`).
+    """
     product = await session.get(Product, product_id)
     if product is None or product.is_deleted:
         raise DomainServiceError("NOT_FOUND", "Product not found.", status_code=404)
@@ -378,6 +432,28 @@ async def get_published_product_detail(
         )
 
     fields_map = await get_version_fields_map(session, version.id)
+    schema_snapshot = version.schema_snapshot_jsonb
+    exposed_model_code = version.model_code
+
+    if audience == "external":
+        internal_keys, _ = await get_internal_only_field_keys(session)
+        fields_map = {k: v for k, v in fields_map.items() if k not in internal_keys}
+        if "images" in fields_map:
+            filtered_imgs = _filter_external_images(fields_map["images"])
+            if filtered_imgs is None:
+                fields_map.pop("images", None)
+            else:
+                fields_map["images"] = filtered_imgs
+        if "model_code" in internal_keys:
+            exposed_model_code = None
+        if isinstance(schema_snapshot, dict) and isinstance(schema_snapshot.get("fields"), dict):
+            schema_snapshot = {
+                **schema_snapshot,
+                "fields": {
+                    k: v for k, v in schema_snapshot["fields"].items() if k not in internal_keys
+                },
+            }
+
     return {
         "product_id": str(product.id),
         "product_code": product.product_code,
@@ -385,10 +461,11 @@ async def get_published_product_detail(
         "version_number": version.version_number,
         "status": version.status,
         "display_name": version.display_name,
-        "model_code": version.model_code,
+        "model_code": exposed_model_code,
+        "audience": audience,
         "published_at": version.published_at.isoformat() if version.published_at else None,
         "fields": fields_map,
-        "schema_snapshot": version.schema_snapshot_jsonb,
+        "schema_snapshot": schema_snapshot,
     }
 
 

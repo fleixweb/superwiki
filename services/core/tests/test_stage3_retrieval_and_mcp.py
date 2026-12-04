@@ -193,3 +193,31 @@ def test_image_gallery_field_validation_and_mime_detection() -> None:
     )
     assert norm.structured_value is not None
     assert len(norm.structured_value["items"]) == 2
+
+
+def test_external_visibility_filtering_strips_internal_fields_and_catalog_cards() -> None:
+    from superwiki_core.application.products import _filter_external_images
+    from superwiki_core.application.retrieval import _sanitize_snippet_for_external
+
+    filtered = _filter_external_images(
+        {
+            "asset_id": "a1",
+            "items": [
+                {"asset_id": "a1", "role": "catalog_card", "visibility": "internal_only"},
+                {"asset_id": "a2", "role": "retouched_main", "visibility": "public"},
+            ],
+        }
+    )
+    assert filtered is not None
+    assert filtered["asset_id"] == "a2"
+    assert len(filtered["items"]) == 1
+
+    raw_snippet = "EX200操纵杆 | KXD-A1002\n品牌: 科信达 KEXINDA\n型号: KXD-A1002\n品类: 操纵杆总成"
+    sanitized = _sanitize_snippet_for_external(
+        raw_snippet,
+        internal_labels={"品牌", "型号"},
+        hidden_model_code="KXD-A1002",
+    )
+    assert "科信达" not in sanitized
+    assert "KXD-A1002" not in sanitized
+    assert "操纵杆总成" in sanitized

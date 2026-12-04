@@ -9,7 +9,10 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from superwiki_core.application.indexing import tokenize_for_fts
-from superwiki_core.application.products import get_published_product_detail
+from superwiki_core.application.products import (
+    get_internal_only_field_keys,
+    get_published_product_detail,
+)
 from superwiki_core.domain.enums import FieldValueType, ProductVersionStatus, RelationStatus
 from superwiki_core.domain.fields import NormalizedFieldValue, compare_field_values
 from superwiki_core.domain.units import UnitConversionError, convert_to_standard
@@ -115,6 +118,22 @@ def _to_normalized(fv: ProductFieldValue) -> NormalizedFieldValue:
     )
 
 
+def _sanitize_snippet_for_external(
+    snippet: str,
+    internal_labels: set[str],
+    hidden_model_code: str | None = None,
+) -> str:
+    kept: list[str] = []
+    for line in snippet.splitlines():
+        stripped = line.strip()
+        if any(stripped.startswith((f"{lbl}:", f"{lbl}：")) for lbl in internal_labels):
+            continue
+        if hidden_model_code and f"| {hidden_model_code}" in line:
+            line = line.replace(f" | {hidden_model_code}", "").replace(f"| {hidden_model_code}", "")
+        kept.append(line)
+    return "\n".join(kept)
+
+
 async def unified_search(
     session: AsyncSession,
     *,
@@ -123,6 +142,7 @@ async def unified_search(
     top_k: int = 10,
     allowed_product_ids: set[uuid.UUID] | None = None,
     embedding_provider: EmbeddingProvider | None = None,
+    audience: str = "external",
 ) -> dict[str, Any]:
     """Unified hybrid search contract shared by Desktop Agent, Admin UI, and Widget.
 
@@ -265,6 +285,11 @@ async def unified_search(
 
     ranked_ids = sorted(rrf_scores.keys(), key=lambda pid: rrf_scores[pid], reverse=True)[:top_k]
 
+    internal_keys: set[str] = set()
+    internal_labels: set[str] = set()
+    if audience == "external":
+        internal_keys, internal_labels = await get_internal_only_field_keys(session)
+
     items: list[dict[str, Any]] = []
     for pid in ranked_ids:
         ver = version_by_product[pid]
@@ -278,18 +303,32 @@ async def unified_search(
                 )
             ).all()
         )
+        hide_model = "model_code" in internal_keys
+        blocks = matched_blocks_map[pid][:5]
+        if audience == "external" and (internal_labels or hide_model):
+            blocks = [
+                {
+                    **blk,
+                    "snippet": _sanitize_snippet_for_external(
+                        blk["snippet"],
+                        internal_labels,
+                        hidden_model_code=ver.model_code if hide_model else None,
+                    ),
+                }
+                for blk in blocks
+            ]
         items.append(
             {
                 "product_id": str(pid),
                 "product_version_id": str(ver.id),
                 "version_number": ver.version_number,
                 "display_name": ver.display_name,
-                "model_code": ver.model_code,
+                "model_code": None if hide_model else ver.model_code,
                 "is_published": True,
                 "score": round(rrf_scores[pid], 6),
                 "strategy_used": strategy,
                 "matched_fields": [],
-                "matched_blocks": matched_blocks_map[pid][:5],
+                "matched_blocks": blocks,
                 "matched_relations": [
                     {
                         "subject_id": r.subject_id,

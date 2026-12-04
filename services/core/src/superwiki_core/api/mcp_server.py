@@ -33,11 +33,12 @@ from superwiki_core.infrastructure.providers.selector import get_embedding_selec
 from superwiki_core.infrastructure.storage import LocalFileStorage
 
 _MCP_INSTRUCTIONS = (
-    "SuperWiki is the user's structured foreign-trade product knowledge base. "
-    "Follow these routing rules automatically so the user never has to specify tool names: "
+    "SuperWiki is the user's open-world structured foreign-trade product knowledge base. "
+    "Follow these rules automatically so the user never has to specify tool names: "
     "(1) To attach or add a local image (including quoted Windows paths like C:\\...\\a.png) to an existing product by model_code or product_id, call `attach_product_image` in one step. "
-    "(2) To import new products (optionally with local image paths), call `list_fields` first as a full anti-omission checklist so no key foreign-trade attributes (MOQ, lead time, packaging, certifications, etc.) are missed; if the user's catalog contains important category-specific attributes not covered by `list_fields` (e.g. `oem_part_number`, `applicable_models`, `ip_rating`), call `create_custom_field` first; then call `push_import_candidates` with `images: [{'path': '...', 'role': 'retouched_main'|'catalog_card'|'product_photo'}]`. "
-    "(3) To answer customer inquiries, compare specs, or draft sales emails, call `search_products`, `get_product` (accepts model_code or UUID), `compare_products`, or `match_requirements`. "
+    "(2) To import new products (optionally with local image paths), call `list_fields` first as a full anti-omission checklist; if the user's catalog contains important category-specific attributes not covered by `list_fields`, call `create_custom_field` first; then call `push_import_candidates` with `images: [{'path': '...', 'role': 'retouched_main'|'catalog_card'|'product_photo'}]`. "
+    "(3) Visibility & anti-bypass: `search_products` and `get_product` default to `audience='external'`, which physically hides all `internal_only` fields (e.g. factory names, supplier codes, cost prices) and raw `catalog_card` images. Keep `audience='external'` for customer emails/quotes; pass `audience='internal'` ONLY when the user explicitly asks for internal sourcing/supplier lookup. "
+    "(4) Open-world unknown handling: never fabricate `unknown` or `missing` fields in external customer replies (state what needs confirmation). However, when advising the user internally about missing specs, proactively research how the same category/industry typically specifies or handles them (with citations), clearly label your suggestions as '行业参考建议（非本产品已确认事实）', and offer to submit a `create_proposal` if the user approves. "
     "All writes create reviewable proposals or import candidates; remind the user to click Confirm in the SuperWiki UI to publish."
 )
 
@@ -113,8 +114,13 @@ async def create_custom_field(
 
 
 @mcp.tool()
-async def search_products(query: str, strategy: str = "hybrid_default", top_k: int = 10) -> dict[str, Any]:
-    """Search published SuperWiki products using unified hybrid retrieval."""
+async def search_products(
+    query: str,
+    strategy: str = "hybrid_default",
+    top_k: int = 10,
+    audience: str = "external",
+) -> dict[str, Any]:
+    """Search published SuperWiki products. Defaults to audience='external' (hides internal_only fields); pass audience='internal' only for internal sourcing lookup."""
     async with async_session_factory() as session:
         return await unified_search(
             session,
@@ -122,12 +128,17 @@ async def search_products(query: str, strategy: str = "hybrid_default", top_k: i
             strategy=strategy,
             top_k=top_k,
             embedding_provider=get_embedding_selection().provider,
+            audience=audience,
         )
 
 
 @mcp.tool()
-async def get_product(product_id: str, version_id: str | None = None) -> dict[str, Any]:
-    """Get published product fields, schema snapshot, and metadata (accepts UUID or model_code; never exposes drafts)."""
+async def get_product(
+    product_id: str,
+    version_id: str | None = None,
+    audience: str = "external",
+) -> dict[str, Any]:
+    """Get published product fields, schema snapshot, and metadata (accepts UUID or model_code; defaults to audience='external' hiding internal_only fields and catalog_card images)."""
     async with async_session_factory() as session:
         try:
             pid = uuid.UUID(product_id)
@@ -149,6 +160,7 @@ async def get_product(product_id: str, version_id: str | None = None) -> dict[st
             session,
             product_id=pid,
             version_id=vid,
+            audience=audience,
         )
 
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, EyeOff, Plus } from "lucide-react";
 import { api, type FieldDefinitionItem } from "../api/client";
 
 const FIELD_GROUPS: Array<{ key: string; label: string }> = [
@@ -58,6 +58,17 @@ export function FieldCatalogPage() {
     },
   });
 
+  const toggleVisibilityMutation = useMutation({
+    mutationFn: ({ field }: { field: FieldDefinitionItem }) => {
+      const currentVis = field.capabilities?.visibility === "internal_only" ? "internal_only" : "public";
+      const nextVis = currentVis === "internal_only" ? "public" : "internal_only";
+      return api.patchField(field.field_key, {
+        capabilities: { ...(field.capabilities || {}), visibility: nextVis },
+      });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["fields"] }),
+  });
+
   const byGroup = useMemo(() => {
     const map: Record<string, FieldDefinitionItem[]> = {};
     for (const g of FIELD_GROUPS) map[g.key] = [];
@@ -70,6 +81,10 @@ export function FieldCatalogPage() {
 
   const customCount = useMemo(
     () => fields.filter((f) => f.capabilities?.is_builtin === false).length,
+    [fields],
+  );
+  const internalOnlyCount = useMemo(
+    () => fields.filter((f) => f.capabilities?.visibility === "internal_only").length,
     [fields],
   );
 
@@ -88,6 +103,9 @@ export function FieldCatalogPage() {
           </div>
           <div className="row-flex">
             <span className="badge badge-green">全部生效：{fields.length} 项</span>
+            {internalOnlyCount > 0 && (
+              <span className="badge badge-amber">仅内部可见：{internalOnlyCount} 项</span>
+            )}
             {customCount > 0 && <span className="badge badge-blue">含自定义 {customCount} 项</span>}
           </div>
         </div>
@@ -228,6 +246,7 @@ export function FieldCatalogPage() {
               <div className="field-grid">
                 {visibleItems.map((f) => {
                   const isCustom = f.capabilities?.is_builtin === false;
+                  const isInternal = f.capabilities?.visibility === "internal_only";
                   return (
                     <div
                       className="field-item"
@@ -236,14 +255,35 @@ export function FieldCatalogPage() {
                         border: "1px solid var(--border)",
                         borderRadius: 8,
                         padding: "7px 10px",
-                        background: isCustom ? "#f0f9ff" : "#f8fafc",
+                        background: isInternal ? "#fffbeb" : isCustom ? "#f0f9ff" : "#f8fafc",
+                        justifyContent: "space-between",
                       }}
                     >
-                      <span style={{ fontWeight: 500 }}>{f.label_i18n.zh || f.field_key}</span>
-                      <code className="muted">{f.field_key}</code>
-                      <span className="muted">({f.value_type})</span>
-                      {f.standard_unit && <span className="badge">{f.standard_unit}</span>}
-                      {isCustom && <span className="badge badge-blue">自定义</span>}
+                      <div className="row-flex" style={{ gap: 6 }}>
+                        <span style={{ fontWeight: 500 }}>{f.label_i18n.zh || f.field_key}</span>
+                        <code className="muted">{f.field_key}</code>
+                        <span className="muted">({f.value_type})</span>
+                        {f.standard_unit && <span className="badge">{f.standard_unit}</span>}
+                        {isCustom && <span className="badge badge-blue">自定义</span>}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn"
+                        style={{ padding: "3px 8px", fontSize: 12 }}
+                        title="切换该字段在对外 MCP / 官网客服接口中是否隐藏（防跳单）"
+                        disabled={toggleVisibilityMutation.isPending}
+                        onClick={() => toggleVisibilityMutation.mutate({ field: f })}
+                      >
+                        {isInternal ? (
+                          <>
+                            <EyeOff size={12} /> 仅内部可见
+                          </>
+                        ) : (
+                          <>
+                            <Eye size={12} /> 对外可见
+                          </>
+                        )}
+                      </button>
                     </div>
                   );
                 })}

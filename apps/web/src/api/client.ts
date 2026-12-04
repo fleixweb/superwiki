@@ -239,6 +239,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  patchField: (fieldKey: string, payload: Record<string, unknown>) =>
+    request<FieldDefinitionItem>(`/api/v1/admin/fields/${encodeURIComponent(fieldKey)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
   listProducts: () => request<ProductListItem[]>("/api/v1/admin/products"),
   createProduct: (payload: Record<string, unknown>) =>
     request<{ product_id: string; version_id: string }>("/api/v1/admin/products", {
