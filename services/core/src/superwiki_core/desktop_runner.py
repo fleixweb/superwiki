@@ -62,7 +62,6 @@ async def _local_worker_loop(stop_event: asyncio.Event, poll_interval: float = 1
 
 async def run_desktop_core(host: str, port: int, skip_migrate: bool = False) -> None:
     if not skip_migrate:
-        run_alembic_upgrade()
         await _bootstrap_seed()
 
     stop_event = asyncio.Event()
@@ -87,6 +86,8 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--skip-migrate", action="store_true")
     args = parser.parse_args()
+    if not args.skip_migrate:
+        run_alembic_upgrade()
     asyncio.run(run_desktop_core(host=args.host, port=args.port, skip_migrate=args.skip_migrate))
 
 
