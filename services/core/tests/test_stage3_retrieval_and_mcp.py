@@ -245,3 +245,35 @@ def test_batch_candidate_anomaly_audit() -> None:
     assert 5 in warnings
     codes_5 = {w["code"] for w in warnings[5]}
     assert {"DUPLICATE_IN_BATCH", "LOW_CONFIDENCE", "INVALID_RANGE"}.issubset(codes_5)
+
+
+def test_spreadsheet_numeric_and_unit_parsing_and_header_sync() -> None:
+    from types import SimpleNamespace
+
+    from superwiki_core.application.products import sync_version_header_from_fields
+    from superwiki_core.infrastructure.parsers.spreadsheet import parse_csv_bytes
+
+    csv_data = "产品名,型号,重量(g),MOQ\n不锈钢阀,V-100,1250,50\n齿轮泵,P-200,3.5 kg,10\n".encode()
+    cands = parse_csv_bytes(csv_data, "parts.csv")
+    assert len(cands) == 2
+
+    f0 = {f.field_key: f for f in cands[0].fields}
+    assert f0["weight"].value == 1250
+    assert f0["weight"].unit == "g"
+    assert f0["moq"].value == 50
+
+    f1 = {f.field_key: f for f in cands[1].fields}
+    assert f1["weight"].value == 3.5
+    assert f1["weight"].unit == "kg"
+    assert f1["moq"].value == 10
+
+    ver = SimpleNamespace(display_name="Old Name", model_code="OLD-1")
+    sync_version_header_from_fields(
+        ver,  # type: ignore[arg-type]
+        [
+            {"field_key": "product_name", "value": "New Name"},
+            {"field_key": "model_code", "value": "NEW-2"},
+        ],
+    )
+    assert ver.display_name == "New Name"
+    assert ver.model_code == "NEW-2"

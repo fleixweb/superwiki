@@ -405,8 +405,8 @@ async def attach_product_image(
                     product_version_id=next_ver.id,
                     field_definition_id=fv.field_definition_id,
                     field_key=fv.field_key,
-                    definition_version=fv.definition_version,
                     value_type=fv.value_type,
+                    schema_version=fv.schema_version,
                     value_text=fv.value_text,
                     value_num=fv.value_num,
                     value_num_min=fv.value_num_min,
@@ -415,11 +415,14 @@ async def attach_product_image(
                     range_max_inclusive=fv.range_max_inclusive,
                     value_bool=fv.value_bool,
                     value_date=fv.value_date,
-                    option_keys=fv.option_keys,
+                    option_keys=list(fv.option_keys) if fv.option_keys is not None else None,
                     display_unit=fv.display_unit,
                     standard_unit=fv.standard_unit,
-                    locale_values_jsonb=fv.locale_values_jsonb,
-                    structured_value_jsonb=fv.structured_value_jsonb,
+                    asset_id=fv.asset_id,
+                    locale_values_jsonb=dict(fv.locale_values_jsonb),
+                    structured_value_jsonb=dict(fv.structured_value_jsonb)
+                    if fv.structured_value_jsonb is not None
+                    else None,
                 )
             )
         await session.flush()
@@ -747,12 +750,15 @@ async def admin_search(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     _actor: Annotated[ActorContext, Depends(require_admin_actor)],
 ) -> dict[str, Any]:
+    sel = get_embedding_selection()
     return await unified_search(
         session,
         query=payload.query,
         strategy=payload.strategy,
         top_k=payload.top_k,
-        embedding_provider=get_embedding_selection().provider,
+        embedding_provider=sel.provider,
+        embedding_profile_key=sel.profile_key,
+        audience="internal",
     )
 
 

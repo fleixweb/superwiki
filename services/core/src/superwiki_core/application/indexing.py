@@ -9,8 +9,9 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from superwiki_core.application.errors import DomainServiceError
-from superwiki_core.application.products import _extract_display_value
-from superwiki_core.domain.enums import ProductVersionStatus
+from superwiki_core.application.products import _extract_display_value, get_internal_only_field_keys
+from superwiki_core.domain.enums import FieldValueType, ProductVersionStatus
+from superwiki_core.infrastructure.db.models.field import FieldDefinition
 from superwiki_core.infrastructure.db.models.product import (
     KnowledgeBlock,
     Product,
@@ -40,15 +41,19 @@ async def ensure_active_embedding_profile(
     existing = await session.scalar(
         select(EmbeddingProfile).where(EmbeddingProfile.profile_key == profile_key)
     )
-    if existing is not None:
-        return existing
-
-    # Deactivate any prior active profiles before activating the new one
+    # Deactivate any prior active profiles before activating the target one
     prev_actives = list(
         (await session.scalars(select(EmbeddingProfile).where(EmbeddingProfile.is_active.is_(True)))).all()
     )
     for prev in prev_actives:
-        prev.is_active = False
+        if existing is None or prev.id != existing.id:
+            prev.is_active = False
+
+    if existing is not None:
+        existing.is_active = True
+        existing.status = "active"
+        await session.flush()
+        return existing
 
     profile = EmbeddingProfile(
         profile_key=profile_key,
@@ -98,20 +103,47 @@ async def rebuild_product_version_index(
         ).all()
     )
     snapshot_fields: dict[str, Any] = (version.schema_snapshot_jsonb or {}).get("fields", {})
+    internal_keys, _ = await get_internal_only_field_keys(session)
+
+    # Load latest capabilities (ai_enabled / searchable / visibility) for all referenced field_keys
+    fv_keys = {fv.field_key for fv in fvs}
+    ai_disabled_keys: set[str] = set()
+    if fv_keys:
+        fd_rows = list(
+            (
+                await session.scalars(
+                    select(FieldDefinition).where(FieldDefinition.field_key.in_(fv_keys))
+                )
+            ).all()
+        )
+        latest_fd: dict[str, FieldDefinition] = {}
+        for fd in fd_rows:
+            cur = latest_fd.get(fd.field_key)
+            if cur is None or fd.definition_version > cur.definition_version:
+                latest_fd[fd.field_key] = fd
+        for fk, fd in latest_fd.items():
+            caps = fd.capabilities_jsonb or {}
+            if caps.get("ai_enabled") is False:
+                ai_disabled_keys.add(fk)
 
     grouped_lines: dict[str, list[str]] = defaultdict(list)
     grouped_struct: dict[str, dict[str, Any]] = defaultdict(dict)
+    internal_lines: list[str] = []
+    internal_struct: dict[str, Any] = {}
 
-    # Always generate an identity header block
+    # Always generate an identity header block (omit model_code if marked internal_only)
     header_parts = [version.display_name]
-    if version.model_code:
+    if version.model_code and "model_code" not in internal_keys:
         header_parts.append(version.model_code)
     grouped_lines["identity"].append(" | ".join(header_parts))
     grouped_struct["identity"]["display_name"] = version.display_name
-    if version.model_code:
+    if version.model_code and "model_code" not in internal_keys:
         grouped_struct["identity"]["model_code"] = version.model_code
 
     for fv in fvs:
+        # Never leak media/file asset URLs or raw references into search/embedding text blocks
+        if fv.value_type in (FieldValueType.IMAGE.value, FieldValueType.FILE.value):
+            continue
         meta = snapshot_fields.get(fv.field_key, {})
         group_key = meta.get("group_key", "attributes")
         val = _extract_display_value(fv)
@@ -120,10 +152,19 @@ async def rebuild_product_version_index(
         label_map = meta.get("label_i18n", {})
         label = label_map.get("zh") or label_map.get("en") or fv.field_key
         unit_suffix = f" {fv.standard_unit}" if fv.standard_unit else ""
-        grouped_lines[group_key].append(f"{label}: {val}{unit_suffix}")
+        line = f"{label}: {val}{unit_suffix}"
+
+        # Keep internal_only and ai_enabled=false fields out of public/AI embedding blocks
+        if fv.field_key in internal_keys or fv.field_key in ai_disabled_keys:
+            internal_lines.append(line)
+            internal_struct[fv.field_key] = val
+            continue
+
+        grouped_lines[group_key].append(line)
         grouped_struct[group_key][fv.field_key] = val
 
     created_blocks: list[KnowledgeBlock] = []
+    ai_blocks: list[KnowledgeBlock] = []
     for block_type, lines in grouped_lines.items():
         content = "\n".join(lines)
         fts_tokens = tokenize_for_fts(content)
@@ -140,12 +181,29 @@ async def rebuild_product_version_index(
         )
         session.add(blk)
         created_blocks.append(blk)
+        ai_blocks.append(blk)
+
+    if internal_lines:
+        int_content = "\n".join(internal_lines)
+        int_blk = KnowledgeBlock(
+            product_version_id=version.id,
+            block_type="internal_only",
+            language="multi",
+            title=f"{version.display_name} - internal_only",
+            content=int_content,
+            structured_jsonb=internal_struct,
+            search_tsv=func.to_tsvector("simple", tokenize_for_fts(int_content)),
+            searchable=True,
+            ai_enabled=False,
+        )
+        session.add(int_blk)
+        created_blocks.append(int_blk)
 
     await session.flush()
 
-    if embedding_provider is not None and embedding_profile is not None and created_blocks:
-        vectors = await embedding_provider.embed_texts([b.content for b in created_blocks])
-        for blk, vec in zip(created_blocks, vectors, strict=True):
+    if embedding_provider is not None and embedding_profile is not None and ai_blocks:
+        vectors = await embedding_provider.embed_texts([b.content for b in ai_blocks])
+        for blk, vec in zip(ai_blocks, vectors, strict=True):
             session.add(
                 KnowledgeEmbedding(
                     profile_id=embedding_profile.id,

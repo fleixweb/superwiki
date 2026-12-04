@@ -108,13 +108,17 @@ impl ProcessSupervisor {
                 }
             }
 
-            // Important (Stage 0 lesson): never attach stdout/stderr pipes to pg_ctl start on Windows
+            // Important (Stage 0 lesson): never attach stdout/stderr pipes to pg_ctl start on Windows.
+            // Pass `-o "-p <pg_port>"` on every start so restarts always bind the newly chosen free port.
+            let pg_port_opt = format!("-p {pg_port}");
             let start_ok = Command::new(&pg_ctl)
                 .args([
                     "-D",
                     &pg_data_dir.to_string_lossy(),
                     "-l",
                     &pg_log_file.to_string_lossy(),
+                    "-o",
+                    &pg_port_opt,
                     "-w",
                     "start",
                 ])

@@ -121,13 +121,15 @@ async def search_products(
     audience: str = "external",
 ) -> dict[str, Any]:
     """Search published SuperWiki products. Defaults to audience='external' (hides internal_only fields); pass audience='internal' only for internal sourcing lookup."""
+    sel = get_embedding_selection()
     async with async_session_factory() as session:
         return await unified_search(
             session,
             query=query,
             strategy=strategy,
             top_k=top_k,
-            embedding_provider=get_embedding_selection().provider,
+            embedding_provider=sel.provider,
+            embedding_profile_key=sel.profile_key,
             audience=audience,
         )
 
@@ -283,7 +285,7 @@ async def attach_product_image(
             product_id=ver.product_id,
             base_version_id=ver.id,
             summary=f"Attach image ({role}) to {ver.model_code or ver.display_name}",
-            proposed_changes=[{"field_key": "images", "value": images_value}],
+            proposed_changes=[{"field_key": "images", "action": "set", "value": images_value}],
         )
         await session.commit()
         return {

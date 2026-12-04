@@ -27,6 +27,7 @@ from superwiki_core.infrastructure.db.models.retrieval import EmbeddingProfile, 
 from superwiki_core.infrastructure.providers.embedding import EmbeddingProvider
 
 RRF_K = 60.0
+MIN_VECTOR_SIMILARITY = 0.20
 _TS_CLEAN_RE = re.compile(r"[^\w\u4e00-\u9fff]+")
 _CODE_TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{2,}")
 _GENERIC_QUERY_STOPWORDS = frozenset(
@@ -142,6 +143,7 @@ async def unified_search(
     top_k: int = 10,
     allowed_product_ids: set[uuid.UUID] | None = None,
     embedding_provider: EmbeddingProvider | None = None,
+    embedding_profile_key: str | None = None,
     audience: str = "external",
 ) -> dict[str, Any]:
     """Unified hybrid search contract shared by Desktop Agent, Admin UI, and Widget.
@@ -169,6 +171,10 @@ async def unified_search(
     if strategy in ("hybrid_default", "keyword_only"):
         tokens = tokenize_for_fts(query)
         fts_rows: list[Any] = []
+        block_filters = [KnowledgeBlock.searchable.is_(True)]
+        if audience == "external":
+            block_filters.append(KnowledgeBlock.ai_enabled.is_(True))
+            block_filters.append(KnowledgeBlock.block_type != "internal_only")
         if tokens:
             ts_query = func.plainto_tsquery("simple", tokens)
             rank_expr = func.ts_rank_cd(KnowledgeBlock.search_tsv, ts_query)
@@ -177,7 +183,7 @@ async def unified_search(
                 .join(Product, Product.current_published_version_id == ProductVersion.id)
                 .join(KnowledgeBlock, KnowledgeBlock.product_version_id == ProductVersion.id)
                 .where(
-                    KnowledgeBlock.searchable.is_(True),
+                    *block_filters,
                     KnowledgeBlock.search_tsv.op("@@")(ts_query),
                 )
                 .order_by(rank_expr.desc())
@@ -195,7 +201,7 @@ async def unified_search(
                     .join(Product, Product.current_published_version_id == ProductVersion.id)
                     .join(KnowledgeBlock, KnowledgeBlock.product_version_id == ProductVersion.id)
                     .where(
-                        KnowledgeBlock.searchable.is_(True),
+                        *block_filters,
                         KnowledgeBlock.search_tsv.op("@@")(or_ts_query),
                     )
                     .order_by(or_rank_expr.desc())
@@ -250,15 +256,26 @@ async def unified_search(
         active_profile = await session.scalar(
             select(EmbeddingProfile).where(EmbeddingProfile.is_active.is_(True)).limit(1)
         )
-        if active_profile is not None:
+        profile_compatible = (
+            active_profile is not None
+            and active_profile.dimensions == embedding_provider.dimensions
+            and (embedding_profile_key is None or active_profile.profile_key == embedding_profile_key)
+        )
+        if profile_compatible and active_profile is not None:
             q_vec = (await embedding_provider.embed_texts([query]))[0]
             dist_expr = KnowledgeEmbedding.embedding.cosine_distance(q_vec)
+            vec_filters = [
+                KnowledgeEmbedding.profile_id == active_profile.id,
+                KnowledgeBlock.ai_enabled.is_(True),
+            ]
+            if audience == "external":
+                vec_filters.append(KnowledgeBlock.block_type != "internal_only")
             vec_stmt = _apply_scope(
                 select(ProductVersion, KnowledgeBlock, dist_expr.label("dist"))
                 .join(Product, Product.current_published_version_id == ProductVersion.id)
                 .join(KnowledgeEmbedding, KnowledgeEmbedding.product_version_id == ProductVersion.id)
                 .join(KnowledgeBlock, KnowledgeBlock.id == KnowledgeEmbedding.knowledge_block_id)
-                .where(KnowledgeEmbedding.profile_id == active_profile.id)
+                .where(*vec_filters)
                 .order_by(dist_expr.asc())
                 .limit(top_k * 3)
             )
@@ -266,8 +283,10 @@ async def unified_search(
             seen_vec_prods: set[uuid.UUID] = set()
             rank_idx = 0
             for ver, blk, dist in vec_rows:
-                version_by_product[ver.product_id] = ver
                 sim = max(0.0, 1.0 - float(dist or 0.0))
+                if sim < MIN_VECTOR_SIMILARITY:
+                    continue
+                version_by_product[ver.product_id] = ver
                 matched_blocks_map[ver.product_id].append(
                     {
                         "block_id": str(blk.id),
@@ -350,9 +369,16 @@ async def compare_published_products(
     *,
     product_ids: list[uuid.UUID],
     field_keys: list[str] | None = None,
+    audience: str = "external",
 ) -> dict[str, Any]:
     """Compare two or more published products with explicit unit conversion & missing semantics."""
-    details = [await get_published_product_detail(session, product_id=pid) for pid in product_ids]
+    details = [
+        await get_published_product_detail(session, product_id=pid, audience=audience)
+        for pid in product_ids
+    ]
+    internal_keys: set[str] = set()
+    if audience == "external":
+        internal_keys, _ = await get_internal_only_field_keys(session)
 
     fv_by_product: dict[str, dict[str, NormalizedFieldValue]] = {}
     all_keys: set[str] = set()
@@ -365,11 +391,17 @@ async def compare_published_products(
                 )
             ).all()
         )
-        fv_map = {fv.field_key: _to_normalized(fv) for fv in fvs}
+        fv_map = {
+            fv.field_key: _to_normalized(fv)
+            for fv in fvs
+            if fv.field_key not in internal_keys
+        }
         fv_by_product[detail["product_id"]] = fv_map
         all_keys.update(fv_map.keys())
 
-    target_keys = field_keys if field_keys else sorted(all_keys)
+    target_keys = (
+        [k for k in field_keys if k not in internal_keys] if field_keys else sorted(all_keys)
+    )
     matrix: list[dict[str, Any]] = []
 
     if len(details) >= 2:
@@ -402,6 +434,7 @@ async def match_customer_requirements(
     conditions: list[dict[str, Any]],
     allowed_product_ids: set[uuid.UUID] | None = None,
     top_k: int = 10,
+    audience: str = "external",
 ) -> dict[str, Any]:
     """Match published products against structured customer requirements.
 
@@ -409,6 +442,10 @@ async def match_customer_requirements(
     """
     if allowed_product_ids is not None and len(allowed_product_ids) == 0:
         return {"items": [], "total": 0}
+
+    internal_keys: set[str] = set()
+    if audience == "external":
+        internal_keys, _ = await get_internal_only_field_keys(session)
 
     stmt = (
         select(ProductVersion)
@@ -444,6 +481,10 @@ async def match_customer_requirements(
             target = cond.get("value")
             unit = cond.get("unit")
 
+            if fkey in internal_keys:
+                unknown.append({"field_key": fkey, "reason": "Field is restricted from external access."})
+                continue
+
             fv = fv_map.get(fkey)
             if fv is None:
                 unknown.append({"field_key": fkey, "reason": "Field not filled on this product."})
@@ -466,7 +507,10 @@ async def match_customer_requirements(
                 entry = {"field_key": fkey, "actual": fv.value_num, "unit": fv.standard_unit, "target": cmp_val}
                 (matched if ok else unmatched).append(entry)
             elif vtype in (FieldValueType.TEXT, FieldValueType.LONG_TEXT) and fv.value_text is not None:
-                ok = str(target).lower() in fv.value_text.lower()
+                if op == "eq":
+                    ok = fv.value_text.strip().lower() == str(target).strip().lower()
+                else:
+                    ok = str(target).lower() in fv.value_text.lower()
                 entry = {"field_key": fkey, "actual": fv.value_text}
                 (matched if ok else unmatched).append(entry)
             elif vtype in (FieldValueType.SINGLE_SELECT, FieldValueType.MULTI_SELECT):
@@ -482,7 +526,7 @@ async def match_customer_requirements(
                 "product_id": str(ver.product_id),
                 "product_version_id": str(ver.id),
                 "display_name": ver.display_name,
-                "model_code": ver.model_code,
+                "model_code": None if "model_code" in internal_keys else ver.model_code,
                 "matched": matched,
                 "unmatched": unmatched,
                 "unknown": unknown,

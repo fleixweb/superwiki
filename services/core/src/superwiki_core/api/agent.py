@@ -127,12 +127,14 @@ async def search_products_endpoint(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     _actor: Annotated[ActorContext, Depends(require_agent_actor)],
 ) -> dict[str, Any]:
+    sel = get_embedding_selection()
     return await unified_search(
         session,
         query=payload.query,
         strategy=payload.strategy,
         top_k=payload.top_k,
-        embedding_provider=get_embedding_selection().provider,
+        embedding_provider=sel.provider,
+        embedding_profile_key=sel.profile_key,
     )
 
 

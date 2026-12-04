@@ -2,11 +2,42 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from typing import Any
 
 from openpyxl import load_workbook
 
 from superwiki_core.infrastructure.parsers import ParsedFieldCandidate, ParsedProductCandidate
+
+_NUMERIC_FIELD_DEFAULT_UNITS: dict[str, str | None] = {
+    "weight": "kg",
+    "net_weight": "kg",
+    "gross_weight": "kg",
+    "moq": None,
+}
+_NUM_WITH_UNIT_RE = re.compile(r"^\s*([-+]?\d+(?:\.\d+)?)\s*([A-Za-z%°℃µμ/]+)?\s*$")
+_HEADER_UNIT_RE = re.compile(r"[（(]\s*([A-Za-z%°℃µμ/]+)\s*[)）]")
+
+
+def _parse_numeric_cell(
+    raw_val: Any,
+    header: str,
+    default_unit: str | None,
+) -> tuple[float | int | str, str | None]:
+    header_unit_match = _HEADER_UNIT_RE.search(header)
+    header_unit = header_unit_match.group(1) if header_unit_match else None
+
+    if isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool):
+        return raw_val, header_unit or default_unit
+
+    text = str(raw_val).strip().replace(",", "")
+    m = _NUM_WITH_UNIT_RE.match(text)
+    if m:
+        num = float(m.group(1))
+        val: float | int = int(num) if num.is_integer() and "." not in m.group(1) else num
+        unit = m.group(2) or header_unit or default_unit
+        return val, unit
+    return str(raw_val).strip(), header_unit or default_unit
 
 # Common CN/EN foreign-trade spreadsheet header aliases -> SuperWiki built-in field_keys
 HEADER_TO_FIELD_KEY: dict[str, str] = {
@@ -59,7 +90,8 @@ def _rows_to_candidates(
         if not header:
             continue
         norm = header.lower().strip()
-        field_key = HEADER_TO_FIELD_KEY.get(norm)
+        base_norm = _HEADER_UNIT_RE.sub("", norm).strip()
+        field_key = HEADER_TO_FIELD_KEY.get(norm) or HEADER_TO_FIELD_KEY.get(base_norm)
         if field_key:
             mapped_cols.append((idx, header, field_key))
 
@@ -84,10 +116,20 @@ def _rows_to_candidates(
             elif field_key == "model_code":
                 model_code = val_str
 
+            parsed_val: Any = val_str
+            parsed_unit: str | None = None
+            if field_key in _NUMERIC_FIELD_DEFAULT_UNITS:
+                parsed_val, parsed_unit = _parse_numeric_cell(
+                    val,
+                    header,
+                    _NUMERIC_FIELD_DEFAULT_UNITS[field_key],
+                )
+
             fields.append(
                 ParsedFieldCandidate(
                     field_key=field_key,
-                    value=val_str,
+                    value=parsed_val,
+                    unit=parsed_unit,
                     confidence=0.9,
                     source_locator={
                         "type": "spreadsheet_cell",

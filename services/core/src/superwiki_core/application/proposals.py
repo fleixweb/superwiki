@@ -15,6 +15,7 @@ from superwiki_core.application.products import (
     build_schema_snapshot_for_version,
     get_version_fields_map,
     next_version_number,
+    sync_version_header_from_fields,
 )
 from superwiki_core.domain.enums import FieldValueType, ProductVersionStatus, ProposalStatus
 from superwiki_core.domain.fields import FieldValidationError, validate_and_normalize_value
@@ -24,6 +25,7 @@ from superwiki_core.infrastructure.db.models.governance import ChangeProposal
 from superwiki_core.infrastructure.db.models.product import (
     Product,
     ProductFieldValue,
+    ProductRelation,
     ProductVersion,
 )
 
@@ -231,6 +233,29 @@ async def confirm_proposal_and_publish(
             version_id=new_version.id,
             fields=set_changes,
         )
+    sync_version_header_from_fields(new_version, set_changes, removed_keys=remove_keys)
+
+    # Clone existing product relations onto the new published version
+    existing_rels = list(
+        (
+            await session.scalars(
+                select(ProductRelation).where(ProductRelation.product_version_id == base_version.id)
+            )
+        ).all()
+    )
+    for rel in existing_rels:
+        session.add(
+            ProductRelation(
+                product_version_id=new_version.id,
+                subject_id=rel.subject_id,
+                predicate=rel.predicate,
+                object_id=rel.object_id,
+                object_type=rel.object_type,
+                status=rel.status,
+                confidence=rel.confidence,
+                evidence_jsonb=dict(rel.evidence_jsonb) if rel.evidence_jsonb else {},
+            )
+        )
 
     # Archive base version & publish new version atomically
     base_version.status = ProductVersionStatus.ARCHIVED.value
@@ -245,6 +270,30 @@ async def confirm_proposal_and_publish(
     proposal.confirmed_at = utcnow()
     proposal.published_version_id = new_version.id
     await session.flush()
+
+    # Keep derived search blocks & embeddings in sync on proposal publish
+    from superwiki_core.application.indexing import (
+        ensure_active_embedding_profile,
+        rebuild_product_version_index,
+    )
+    from superwiki_core.infrastructure.providers.selector import get_embedding_selection
+
+    sel = get_embedding_selection()
+    profile = None
+    if sel.provider is not None and sel.profile_key and sel.model_name and sel.dimensions:
+        profile = await ensure_active_embedding_profile(
+            session,
+            profile_key=sel.profile_key,
+            provider=sel.provider_name,
+            model_name=sel.model_name,
+            dimensions=sel.dimensions,
+        )
+    await rebuild_product_version_index(
+        session,
+        product_version_id=new_version.id,
+        embedding_provider=sel.provider,
+        embedding_profile=profile,
+    )
 
     await record_audit(
         session,

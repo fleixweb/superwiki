@@ -204,6 +204,23 @@ async def create_product_draft(
     return product, version
 
 
+def sync_version_header_from_fields(
+    version: ProductVersion,
+    fields: list[dict[str, Any]],
+    removed_keys: set[str] | None = None,
+) -> None:
+    """Keep ProductVersion header (display_name, model_code) synchronized with dynamic fields."""
+    if removed_keys and "model_code" in removed_keys:
+        version.model_code = None
+    for item in fields:
+        fk = item.get("field_key")
+        val = item.get("value")
+        if fk == "product_name" and isinstance(val, str) and val.strip():
+            version.display_name = val.strip()
+        elif fk == "model_code":
+            version.model_code = str(val).strip() or None if val is not None else None
+
+
 async def update_draft_fields(
     session: AsyncSession,
     *,
@@ -236,6 +253,8 @@ async def update_draft_fields(
         version_id=version.id,
         fields=fields,
     )
+    sync_version_header_from_fields(version, fields)
+    await session.flush()
     await record_audit(
         session,
         actor_type=actor.actor_type,
