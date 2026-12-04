@@ -116,6 +116,8 @@ export function App() {
             <input
               className="input"
               style={{ width: 190 }}
+              name="superwiki_api_base"
+              autoComplete="off"
               placeholder="API 地址（默认同源代理）"
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
@@ -124,6 +126,8 @@ export function App() {
               className="input"
               style={{ width: 220 }}
               type="password"
+              name="superwiki_local_token"
+              autoComplete="new-password"
               placeholder="本地令牌或 Admin Bearer Key"
               value={token}
               onChange={(e) => setToken(e.target.value)}

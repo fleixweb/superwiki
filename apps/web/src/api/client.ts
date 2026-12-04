@@ -134,15 +134,24 @@ export interface RebuildIndexesResponse {
 const TOKEN_STORAGE_KEY = "superwiki_admin_token";
 const BASE_URL_STORAGE_KEY = "superwiki_api_base_url";
 
+function sanitizeBaseUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/$/, "");
+  if (!trimmed) return "";
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    return trimmed;
+  }
+  return "";
+}
+
 export function getApiConfig(): { baseUrl: string; token: string } {
   return {
-    baseUrl: localStorage.getItem(BASE_URL_STORAGE_KEY) || "",
+    baseUrl: sanitizeBaseUrl(localStorage.getItem(BASE_URL_STORAGE_KEY) || ""),
     token: localStorage.getItem(TOKEN_STORAGE_KEY) || "",
   };
 }
 
 export function setApiConfig(baseUrl: string, token: string): void {
-  localStorage.setItem(BASE_URL_STORAGE_KEY, baseUrl.replace(/\/$/, ""));
+  localStorage.setItem(BASE_URL_STORAGE_KEY, sanitizeBaseUrl(baseUrl));
   localStorage.setItem(TOKEN_STORAGE_KEY, token.trim());
 }
 
