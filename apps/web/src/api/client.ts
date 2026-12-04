@@ -46,6 +46,12 @@ export interface ImportJobItem {
   created_at: string;
 }
 
+export interface CandidateReviewWarning {
+  code: string;
+  message: string;
+  field_key?: string;
+}
+
 export interface ImportCandidateItem {
   candidate_id: string;
   display_name: string;
@@ -54,6 +60,7 @@ export interface ImportCandidateItem {
   source_locator: Record<string, unknown>;
   confidence: number | null;
   review_status: string;
+  review_warnings?: CandidateReviewWarning[];
   target_product_id: string | null;
   target_version_id: string | null;
 }
@@ -275,6 +282,20 @@ export const api = {
     request<ImportCandidateItem[]>(`/api/v1/admin/imports/${jobId}/candidates`),
   reviewCandidate: (jobId: string, payload: Record<string, unknown>) =>
     request(`/api/v1/admin/imports/${jobId}/review`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  reviewCandidatesBatch: (
+    jobId: string,
+    payload: { publish_immediately?: boolean; skip_flagged?: boolean },
+  ) =>
+    request<{
+      import_job_id: string;
+      approved_count: number;
+      skipped_flagged_count: number;
+      remaining_pending: number;
+      job_status: string;
+    }>(`/api/v1/admin/imports/${jobId}/review-batch`, {
       method: "POST",
       body: JSON.stringify(payload),
     }),

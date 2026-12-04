@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import statistics
 import uuid
 from dataclasses import asdict
 from datetime import timedelta
@@ -28,6 +29,99 @@ from superwiki_core.infrastructure.queue import (
 from superwiki_core.infrastructure.storage import LocalFileStorage
 
 DEFAULT_RETENTION_DAYS = 30
+
+
+def audit_candidate_batch(candidates_data: list[dict[str, Any]]) -> dict[int, list[dict[str, Any]]]:
+    """Generic, industry-agnostic quality & anomaly audit across a batch of import candidates.
+
+    Detects:
+    - Numeric outliers (>= 5x or <= 0.2x batch median when >= 5 samples exist for a field)
+    - Invalid range fields (min > max)
+    - Duplicate (display_name, model_code) pairs in the same batch
+    - Low confidence (< 0.75) or agent-supplied uncertain_fields / review_flags
+    """
+    warnings_by_idx: dict[int, list[dict[str, Any]]] = {i: [] for i in range(len(candidates_data))}
+    numeric_samples: dict[str, list[tuple[int, float]]] = {}
+    seen_identity: dict[tuple[str, str], int] = {}
+
+    for idx, prod in enumerate(candidates_data):
+        name = str(prod.get("display_name") or "").strip()
+        model = str(prod.get("model_code") or "").strip()
+        if not name:
+            warnings_by_idx[idx].append(
+                {"code": "MISSING_NAME", "message": "缺少产品名称"}
+            )
+        if name or model:
+            ident = (name.lower(), model.lower())
+            if ident in seen_identity:
+                warnings_by_idx[idx].append(
+                    {
+                        "code": "DUPLICATE_IN_BATCH",
+                        "message": f"与同批次第 {seen_identity[ident] + 1} 条产品名称和型号完全重复",
+                    }
+                )
+            else:
+                seen_identity[ident] = idx
+
+        conf = prod.get("confidence")
+        if isinstance(conf, (int, float)) and conf < 0.75:
+            warnings_by_idx[idx].append(
+                {"code": "LOW_CONFIDENCE", "message": f"识别置信度偏低 ({conf:.2f})，建议复核原图"}
+            )
+
+        for key in ("review_flags", "uncertain_fields"):
+            extra = prod.get(key)
+            if isinstance(extra, list) and extra:
+                warnings_by_idx[idx].append(
+                    {
+                        "code": "AGENT_UNCERTAIN",
+                        "fields": extra[:10],
+                        "message": f"AI 标注待复核项：{', '.join(str(x) for x in extra[:5])}",
+                    }
+                )
+
+        for field in prod.get("fields", []):
+            if not isinstance(field, dict):
+                continue
+            fk = str(field.get("field_key") or "")
+            val = field.get("value")
+            if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
+                numeric_samples.setdefault(fk, []).append((idx, float(val)))
+            elif isinstance(val, dict):
+                v_min = val.get("min")
+                v_max = val.get("max")
+                if (
+                    isinstance(v_min, (int, float))
+                    and isinstance(v_max, (int, float))
+                    and v_min > v_max
+                ):
+                    warnings_by_idx[idx].append(
+                        {
+                            "code": "INVALID_RANGE",
+                            "field_key": fk,
+                            "message": f"字段 {fk} 范围倒挂 (min={v_min} > max={v_max})",
+                        }
+                    )
+
+    for fk, samples in numeric_samples.items():
+        if len(samples) < 5:
+            continue
+        med = statistics.median(v for _, v in samples)
+        if med <= 0:
+            continue
+        for idx, val in samples:
+            if val >= med * 5.0 or val <= med / 5.0:
+                warnings_by_idx[idx].append(
+                    {
+                        "code": "NUMERIC_OUTLIER",
+                        "field_key": fk,
+                        "value": val,
+                        "batch_median": round(med, 4),
+                        "message": f"字段 {fk} 数值 {val:g} 显著偏离同批次中位数 {med:g}，请放大原图核对",
+                    }
+                )
+
+    return {idx: w for idx, w in warnings_by_idx.items() if w}
 
 
 async def push_external_import_candidates(
@@ -77,6 +171,7 @@ async def push_external_import_candidates(
     session.add(job)
     await session.flush()
 
+    audit_warnings = audit_candidate_batch(products)
     storage = LocalFileStorage()
     candidates: list[ImportCandidate] = []
     for idx, prod in enumerate(products):
@@ -92,13 +187,16 @@ async def push_external_import_candidates(
                         "value": {"asset_id": refs[0]["asset_id"], "items": refs},
                     }
                 )
+        locator = dict(prod.get("source_locator") or {"type": source_type, "label": source_label})
+        if idx in audit_warnings:
+            locator["_review_warnings"] = audit_warnings[idx]
         cand = ImportCandidate(
             import_job_id=job.id,
             candidate_index=idx,
             display_name=prod["display_name"],
             model_code=prod.get("model_code"),
             fields_jsonb=fields_list,
-            source_locator_jsonb=prod.get("source_locator", {"type": source_type, "label": source_label}),
+            source_locator_jsonb=locator,
             confidence=prod.get("confidence", 0.85),
             review_status=CandidateReviewStatus.PENDING.value,
         )
@@ -362,6 +460,77 @@ async def review_import_candidate(
         },
     )
     return cand
+
+
+async def batch_review_import_candidates(
+    session: AsyncSession,
+    *,
+    actor: ActorContext,
+    job_id: uuid.UUID,
+    publish_immediately: bool = True,
+    skip_flagged: bool = True,
+    reviewed_by: str = "admin",
+) -> dict[str, Any]:
+    """Approve and optionally publish all pending candidates in a batch (optionally skipping flagged ones)."""
+    if actor.actor_type != "admin":
+        raise DomainServiceError("SCOPE_DENIED", "Only admin can batch-review import candidates.", status_code=403)
+
+    job = await session.get(ImportJob, job_id)
+    if job is None:
+        raise DomainServiceError("NOT_FOUND", "Import job not found.", status_code=404)
+
+    all_cands = list(
+        (
+            await session.scalars(
+                select(ImportCandidate)
+                .where(ImportCandidate.import_job_id == job_id)
+                .order_by(ImportCandidate.candidate_index.asc())
+            )
+        ).all()
+    )
+    computed_warnings = audit_candidate_batch(
+        [
+            {
+                "display_name": c.display_name,
+                "model_code": c.model_code,
+                "confidence": c.confidence,
+                "fields": c.fields_jsonb,
+            }
+            for c in all_cands
+        ]
+    )
+
+    approved_count = 0
+    skipped_flagged_count = 0
+    for idx, cand in enumerate(all_cands):
+        if cand.review_status != CandidateReviewStatus.PENDING.value:
+            continue
+        stored_warnings = (cand.source_locator_jsonb or {}).get("_review_warnings") or []
+        warnings = stored_warnings or computed_warnings.get(idx, [])
+        if skip_flagged and warnings:
+            skipped_flagged_count += 1
+            continue
+        await review_import_candidate(
+            session,
+            actor=actor,
+            job_id=job_id,
+            candidate_id=cand.id,
+            decision="approve",
+            publish_immediately=publish_immediately,
+            reviewed_by=reviewed_by,
+        )
+        approved_count += 1
+
+    remaining_pending = sum(
+        1 for c in all_cands if c.review_status == CandidateReviewStatus.PENDING.value
+    )
+    return {
+        "import_job_id": str(job.id),
+        "approved_count": approved_count,
+        "skipped_flagged_count": skipped_flagged_count,
+        "remaining_pending": remaining_pending,
+        "job_status": job.status,
+    }
 
 
 async def delete_import_source_material(

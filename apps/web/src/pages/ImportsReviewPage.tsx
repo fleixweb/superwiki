@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCheck, Trash2, Upload, X } from "lucide-react";
 import { api, resolveAssetUrl, type ImageAssetRef } from "../api/client";
 
 function extractCandidateImages(
@@ -26,6 +26,9 @@ export function ImportsReviewPage() {
   const [sourceType, setSourceType] = useState("csv");
   const [file, setFile] = useState<File | null>(null);
   const [previewImg, setPreviewImg] = useState<ImageAssetRef | null>(null);
+  const [candSearch, setCandSearch] = useState("");
+  const [candFilter, setCandFilter] = useState<"all" | "pending" | "flagged">("all");
+  const [batchNotice, setBatchNotice] = useState<string | null>(null);
 
   const { data: jobs = [], isLoading } = useQuery({
     queryKey: ["imports"],
@@ -85,6 +88,47 @@ export function ImportsReviewPage() {
     mutationFn: (jobId: string) => api.deleteImportSource(jobId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["imports"] }),
   });
+
+  const batchReviewMutation = useMutation({
+    mutationFn: ({ jobId, skipFlagged }: { jobId: string; skipFlagged: boolean }) =>
+      api.reviewCandidatesBatch(jobId, { publish_immediately: true, skip_flagged: skipFlagged }),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["candidates", selectedJobId] });
+      queryClient.invalidateQueries({ queryKey: ["imports"] });
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+      setBatchNotice(
+        `批量发布完成：已通过并发布 ${res.approved_count} 条，跳过异常项 ${res.skipped_flagged_count} 条，剩余待审 ${res.remaining_pending} 条。`,
+      );
+    },
+  });
+
+  const candStats = useMemo(() => {
+    let pending = 0;
+    let flagged = 0;
+    let cleanPending = 0;
+    for (const c of candidates) {
+      const hasWarn = (c.review_warnings?.length || 0) > 0;
+      if (hasWarn) flagged += 1;
+      if (c.review_status === "pending") {
+        pending += 1;
+        if (!hasWarn) cleanPending += 1;
+      }
+    }
+    return { pending, flagged, cleanPending };
+  }, [candidates]);
+
+  const visibleCandidates = useMemo(() => {
+    const kw = candSearch.trim().toLowerCase();
+    return candidates.filter((c) => {
+      if (candFilter === "pending" && c.review_status !== "pending") return false;
+      if (candFilter === "flagged" && (c.review_warnings?.length || 0) === 0) return false;
+      if (!kw) return true;
+      const inName = c.display_name.toLowerCase().includes(kw);
+      const inModel = (c.model_code || "").toLowerCase().includes(kw);
+      const inFields = JSON.stringify(c.fields).toLowerCase().includes(kw);
+      return inName || inModel || inFields;
+    });
+  }, [candidates, candFilter, candSearch]);
 
   return (
     <div>
@@ -186,9 +230,96 @@ export function ImportsReviewPage() {
 
       {selectedJobId && (
         <div className="card">
-          <h3 className="card-title" style={{ marginBottom: 10 }}>
-            候选审核工作台（批次：{selectedJobId}）
-          </h3>
+          <div className="card-header" style={{ marginBottom: 10 }}>
+            <div>
+              <h3 className="card-title">
+                候选审核工作台（{selectedJob?.source_label || selectedJobId}）
+              </h3>
+              <div className="muted">
+                共 {candidates.length} 条 · 待审 {candStats.pending} 条 · 异常/待复核 {candStats.flagged} 条
+              </div>
+            </div>
+            {candStats.pending > 0 && (
+              <div className="row-flex">
+                {candStats.cleanPending > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={batchReviewMutation.isPending}
+                    onClick={() => {
+                      setBatchNotice(null);
+                      batchReviewMutation.mutate({ jobId: selectedJobId, skipFlagged: true });
+                    }}
+                  >
+                    <CheckCheck size={14} />{" "}
+                    {batchReviewMutation.isPending
+                      ? "正在批量发布..."
+                      : `一键发布无异常项 (${candStats.cleanPending})`}
+                  </button>
+                )}
+                {candStats.flagged > 0 && (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={batchReviewMutation.isPending}
+                    onClick={() => {
+                      setBatchNotice(null);
+                      batchReviewMutation.mutate({ jobId: selectedJobId, skipFlagged: false });
+                    }}
+                  >
+                    全部待审强制发布 ({candStats.pending})
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {batchNotice && (
+            <div className="badge-green" style={{ padding: 8, borderRadius: 6, marginBottom: 10 }}>
+              {batchNotice}
+            </div>
+          )}
+          {batchReviewMutation.isError && (
+            <div className="badge-red" style={{ padding: 8, borderRadius: 6, marginBottom: 10 }}>
+              批量发布失败：{(batchReviewMutation.error as Error).message}
+            </div>
+          )}
+
+          {candidates.length > 0 && (
+            <div className="row-flex" style={{ marginBottom: 12, justifyContent: "space-between" }}>
+              <div className="row-flex">
+                <button
+                  type="button"
+                  className={`btn ${candFilter === "all" ? "btn-primary" : ""}`}
+                  onClick={() => setCandFilter("all")}
+                >
+                  全部 ({candidates.length})
+                </button>
+                <button
+                  type="button"
+                  className={`btn ${candFilter === "pending" ? "btn-primary" : ""}`}
+                  onClick={() => setCandFilter("pending")}
+                >
+                  待审核 ({candStats.pending})
+                </button>
+                <button
+                  type="button"
+                  className={`btn ${candFilter === "flagged" ? "btn-primary" : ""}`}
+                  onClick={() => setCandFilter("flagged")}
+                >
+                  <AlertTriangle size={13} /> 仅看异常/待复核 ({candStats.flagged})
+                </button>
+              </div>
+              <input
+                className="input"
+                style={{ width: 260 }}
+                placeholder="批次内搜索型号/名称/参数（如 HH-C250）"
+                value={candSearch}
+                onChange={(e) => setCandSearch(e.target.value)}
+              />
+            </div>
+          )}
+
           {candidates.length === 0 &&
             (selectedJob && (selectedJob.status === "queued" || selectedJob.status === "processing") ? (
               <div className="muted">正在异步解析中，每 2 秒自动刷新进度...</div>
@@ -199,16 +330,28 @@ export function ImportsReviewPage() {
                 <code>list_fields</code> → <code>push_import_candidates</code>）提取后推入此审核队列。
               </div>
             ))}
-          {candidates.map((c) => (
-            <div
-              key={c.candidate_id}
-              style={{
-                border: "1px solid var(--border)",
-                borderRadius: 8,
-                padding: 12,
-                marginBottom: 10,
-              }}
-            >
+          {visibleCandidates.map((c) => {
+            const warns = c.review_warnings || [];
+            return (
+              <div
+                key={c.candidate_id}
+                style={{
+                  border: `1px solid ${warns.length > 0 ? "#f59e0b" : "var(--border)"}`,
+                  background: warns.length > 0 ? "#fffbeb" : "#fff",
+                  borderRadius: 8,
+                  padding: 12,
+                  marginBottom: 10,
+                }}
+              >
+                {warns.length > 0 && (
+                  <div
+                    className="badge-amber"
+                    style={{ padding: "6px 10px", borderRadius: 6, marginBottom: 8, fontSize: 12 }}
+                  >
+                    <AlertTriangle size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} />
+                    {warns.map((w) => w.message).join("；")}
+                  </div>
+                )}
               <div className="card-header" style={{ marginBottom: 6 }}>
                 <div>
                   <strong>{c.display_name}</strong>{" "}
@@ -292,8 +435,9 @@ export function ImportsReviewPage() {
                   </button>
                 </div>
               )}
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
       )}
 

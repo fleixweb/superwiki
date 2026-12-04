@@ -19,6 +19,8 @@ from superwiki_core.application.fields import (
     update_field_definition,
 )
 from superwiki_core.application.importing import (
+    audit_candidate_batch,
+    batch_review_import_candidates,
     delete_import_source_material,
     review_import_candidate,
     submit_file_import_job,
@@ -592,6 +594,17 @@ async def list_import_candidates(
             )
         ).all()
     )
+    computed = audit_candidate_batch(
+        [
+            {
+                "display_name": c.display_name,
+                "model_code": c.model_code,
+                "confidence": c.confidence,
+                "fields": c.fields_jsonb,
+            }
+            for c in rows
+        ]
+    )
     return [
         {
             "candidate_id": str(c.id),
@@ -601,11 +614,36 @@ async def list_import_candidates(
             "source_locator": c.source_locator_jsonb,
             "confidence": c.confidence,
             "review_status": c.review_status,
+            "review_warnings": (c.source_locator_jsonb or {}).get("_review_warnings")
+            or computed.get(idx, []),
             "target_product_id": str(c.target_product_id) if c.target_product_id else None,
             "target_version_id": str(c.target_version_id) if c.target_version_id else None,
         }
-        for c in rows
+        for idx, c in enumerate(rows)
     ]
+
+
+class BatchReviewPayload(BaseModel):
+    publish_immediately: bool = True
+    skip_flagged: bool = True
+
+
+@router.post("/imports/{job_id}/review-batch")
+async def review_candidates_batch(
+    job_id: uuid.UUID,
+    payload: BatchReviewPayload,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    actor: Annotated[ActorContext, Depends(require_admin_actor)],
+) -> dict[str, Any]:
+    res = await batch_review_import_candidates(
+        session,
+        actor=actor,
+        job_id=job_id,
+        publish_immediately=payload.publish_immediately,
+        skip_flagged=payload.skip_flagged,
+    )
+    await session.commit()
+    return res
 
 
 @router.post("/imports/{job_id}/review")

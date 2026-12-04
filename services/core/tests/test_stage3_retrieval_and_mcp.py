@@ -221,3 +221,27 @@ def test_external_visibility_filtering_strips_internal_fields_and_catalog_cards(
     assert "科信达" not in sanitized
     assert "KXD-A1002" not in sanitized
     assert "操纵杆总成" in sanitized
+
+
+def test_batch_candidate_anomaly_audit() -> None:
+    from superwiki_core.application.importing import audit_candidate_batch
+
+    batch = [
+        {"display_name": "Gen 100", "model_code": "G-100", "fields": [{"field_key": "weight", "value": 1200}]},
+        {"display_name": "Gen 150", "model_code": "G-150", "fields": [{"field_key": "weight", "value": 1500}]},
+        {"display_name": "Gen 200", "model_code": "G-200", "fields": [{"field_key": "weight", "value": 1800}]},
+        {"display_name": "Gen 250", "model_code": "G-250", "fields": [{"field_key": "weight", "value": 2100}]},
+        {"display_name": "Gen 300", "model_code": "G-300", "fields": [{"field_key": "weight", "value": 23060}]},
+        {
+            "display_name": "Gen 100",
+            "model_code": "G-100",
+            "confidence": 0.6,
+            "fields": [{"field_key": "spec_range", "value": {"min": 230, "max": 220}}],
+        },
+    ]
+    warnings = audit_candidate_batch(batch)
+    assert 4 in warnings
+    assert any(w["code"] == "NUMERIC_OUTLIER" for w in warnings[4])
+    assert 5 in warnings
+    codes_5 = {w["code"] for w in warnings[5]}
+    assert {"DUPLICATE_IN_BATCH", "LOW_CONFIDENCE", "INVALID_RANGE"}.issubset(codes_5)

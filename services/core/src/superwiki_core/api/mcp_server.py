@@ -36,7 +36,7 @@ _MCP_INSTRUCTIONS = (
     "SuperWiki is the user's open-world structured foreign-trade product knowledge base. "
     "Follow these rules automatically so the user never has to specify tool names: "
     "(1) To attach or add a local image (including quoted Windows paths like C:\\...\\a.png) to an existing product by model_code or product_id, call `attach_product_image` in one step. "
-    "(2) To import new products (optionally with local image paths), call `list_fields` first as a full anti-omission checklist; if the user's catalog contains important category-specific attributes not covered by `list_fields`, call `create_custom_field` first; then call `push_import_candidates` with `images: [{'path': '...', 'role': 'retouched_main'|'catalog_card'|'product_photo'}]`. "
+    "(2) High-precision catalog import: call `list_fields` first as a full anti-omission checklist; if the user's catalog contains important category-specific attributes not covered by `list_fields`, call `create_custom_field` first. For dense scanned PDF tables, do NOT blindly trust single-pass local OCR (e.g. Tesseract) on critical identifier or numeric columns—crop & zoom original images for multimodal visual verification; leave unreadable cells blank and record them in `uncertain_fields` / `review_flags` instead of guessing. When `push_import_candidates` returns `warnings` (such as numeric outliers or duplicates), zoom in on the source image to verify those flagged rows before telling the user the batch is ready. "
     "(3) Visibility & anti-bypass: `search_products` and `get_product` default to `audience='external'`, which physically hides all `internal_only` fields (e.g. factory names, supplier codes, cost prices) and raw `catalog_card` images. Keep `audience='external'` for customer emails/quotes; pass `audience='internal'` ONLY when the user explicitly asks for internal sourcing/supplier lookup. "
     "(4) Open-world unknown handling: never fabricate `unknown` or `missing` fields in external customer replies (state what needs confirmation). However, when advising the user internally about missing specs, proactively research how the same category/industry typically specifies or handles them (with citations), clearly label your suggestions as '行业参考建议（非本产品已确认事实）', and offer to submit a `create_proposal` if the user approves. "
     "All writes create reviewable proposals or import candidates; remind the user to click Confirm in the SuperWiki UI to publish."
@@ -317,11 +317,31 @@ async def push_import_candidates(
             idempotency_key=idempotency_key,
         )
         await session.commit()
+        flagged = []
+        for idx, c in enumerate(cands):
+            warns = (c.source_locator_jsonb or {}).get("_review_warnings") or []
+            if warns:
+                flagged.append(
+                    {
+                        "candidate_index": idx,
+                        "display_name": c.display_name,
+                        "model_code": c.model_code,
+                        "warnings": warns,
+                    }
+                )
         return {
             "import_job_id": str(job.id),
             "status": job.status,
             "created_new": created,
+            "candidate_count": len(cands),
+            "flagged_count": len(flagged),
+            "warnings": flagged[:30],
             "candidate_ids": [str(c.id) for c in cands],
+            "next_step": (
+                "发现异常/待复核告警，请先放大原图核对 warnings 中的条目后再通知用户审核。"
+                if flagged
+                else "批次体检通过，无异常告警，可在 SuperWiki 审核台一键确认发布。"
+            ),
         }
 
 
