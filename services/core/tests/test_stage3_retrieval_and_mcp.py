@@ -45,6 +45,7 @@ async def test_mcp_server_registers_contract_tools_without_self_publish() -> Non
     tool_names = {t.name for t in tools}
     expected = {
         "list_fields",
+        "create_custom_field",
         "upload_image_asset",
         "attach_product_image",
         "search_products",

@@ -8,7 +8,11 @@ from sqlalchemy import select
 
 from superwiki_core.application.assets import format_asset_ref, ingest_local_image_path
 from superwiki_core.application.auth import ActorContext
-from superwiki_core.application.fields import list_latest_field_definitions
+from superwiki_core.application.fields import (
+    create_field_definition,
+    get_latest_field_definition,
+    list_latest_field_definitions,
+)
 from superwiki_core.application.importing import push_external_import_candidates
 from superwiki_core.application.products import get_published_product_detail
 from superwiki_core.application.proposals import create_change_proposal
@@ -18,6 +22,7 @@ from superwiki_core.application.retrieval import (
     unified_search,
 )
 from superwiki_core.application.workflows import run_preset_workflow
+from superwiki_core.domain.enums import FieldGroup, FieldValueType
 from superwiki_core.infrastructure.db.models.product import (
     Product,
     ProductFieldValue,
@@ -31,7 +36,7 @@ _MCP_INSTRUCTIONS = (
     "SuperWiki is the user's structured foreign-trade product knowledge base. "
     "Follow these routing rules automatically so the user never has to specify tool names: "
     "(1) To attach or add a local image (including quoted Windows paths like C:\\...\\a.png) to an existing product by model_code or product_id, call `attach_product_image` in one step. "
-    "(2) To import new products (optionally with local image paths), call `list_fields` first to align field keys, then call `push_import_candidates` with `images: [{'path': '...', 'role': 'retouched_main'|'catalog_card'|'product_photo'}]`. "
+    "(2) To import new products (optionally with local image paths), call `list_fields` first as a full anti-omission checklist so no key foreign-trade attributes (MOQ, lead time, packaging, certifications, etc.) are missed; if the user's catalog contains important category-specific attributes not covered by `list_fields` (e.g. `oem_part_number`, `applicable_models`, `ip_rating`), call `create_custom_field` first; then call `push_import_candidates` with `images: [{'path': '...', 'role': 'retouched_main'|'catalog_card'|'product_photo'}]`. "
     "(3) To answer customer inquiries, compare specs, or draft sales emails, call `search_products`, `get_product` (accepts model_code or UUID), `compare_products`, or `match_requirements`. "
     "All writes create reviewable proposals or import candidates; remind the user to click Confirm in the SuperWiki UI to publish."
 )
@@ -63,6 +68,48 @@ async def list_fields(include_deprecated: bool = False) -> list[dict[str, Any]]:
             }
             for r in rows
         ]
+
+
+@mcp.tool()
+async def create_custom_field(
+    field_key: str,
+    label_zh: str,
+    label_en: str = "",
+    group_key: str = "specs_performance",
+    value_type: str = "text",
+    standard_unit: str | None = None,
+    description: str = "",
+) -> dict[str, Any]:
+    """Create a category-specific custom field when a user's product catalog has important attributes not covered by the 53 built-in fields (idempotent if field_key already exists)."""
+    async with async_session_factory() as session:
+        existing = await get_latest_field_definition(session, field_key)
+        if existing is not None:
+            return {
+                "created": False,
+                "field_key": existing.field_key,
+                "group_key": existing.group_key,
+                "value_type": existing.value_type,
+                "label_i18n": existing.label_i18n,
+            }
+        fd = await create_field_definition(
+            session,
+            actor=ActorContext(actor_type="admin"),
+            field_key=field_key.strip(),
+            group_key=FieldGroup(group_key),
+            value_type=FieldValueType(value_type),
+            label_i18n={"zh": label_zh.strip(), "en": (label_en or field_key).strip()},
+            description_i18n={"zh": description.strip()} if description.strip() else {},
+            standard_unit=standard_unit.strip() if standard_unit else None,
+            capabilities={"is_builtin": False},
+        )
+        await session.commit()
+        return {
+            "created": True,
+            "field_key": fd.field_key,
+            "group_key": fd.group_key,
+            "value_type": fd.value_type,
+            "label_i18n": fd.label_i18n,
+        }
 
 
 @mcp.tool()

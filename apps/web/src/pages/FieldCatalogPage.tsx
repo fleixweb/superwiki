@@ -35,10 +35,7 @@ export function FieldCatalogPage() {
     queryFn: api.listFields,
   });
 
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(
-    () => new Set(["product_name", "sku", "model_code", "material", "weight", "moq"]),
-  );
-  const [groupFilters, setGroupFilters] = useState<Record<string, string>>({});
+  const [globalSearch, setGlobalSearch] = useState("");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [showCustomForm, setShowCustomForm] = useState(false);
 
@@ -51,9 +48,8 @@ export function FieldCatalogPage() {
 
   const createMutation = useMutation({
     mutationFn: api.createField,
-    onSuccess: (created) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["fields"] });
-      setSelectedKeys((prev) => new Set(prev).add(created.field_key));
       setCustomKey("");
       setCustomZh("");
       setCustomEn("");
@@ -72,158 +68,68 @@ export function FieldCatalogPage() {
     return map;
   }, [fields]);
 
-  const toggleKey = (key: string) => {
-    setSelectedKeys((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
+  const customCount = useMemo(
+    () => fields.filter((f) => f.capabilities?.is_builtin === false).length,
+    [fields],
+  );
 
-  const selectAllInGroup = (groupKey: string, items: FieldDefinitionItem[]) => {
-    setSelectedKeys((prev) => {
-      const next = new Set(prev);
-      for (const item of items) next.add(item.field_key);
-      return next;
-    });
-    void groupKey;
-  };
-
-  const clearGroup = (items: FieldDefinitionItem[]) => {
-    setSelectedKeys((prev) => {
-      const next = new Set(prev);
-      for (const item of items) next.delete(item.field_key);
-      return next;
-    });
-  };
+  const keyword = globalSearch.trim().toLowerCase();
 
   return (
     <div>
-      <div className="card-header">
-        <div>
-          <h2 style={{ margin: 0 }}>七组外贸字段目录（内置 53 项常用字段 + 任意自定义）</h2>
-          <div className="muted">
-            不同外贸品类可按需勾选字段，也可随时新增专属字段；不兼容类型变更会自动生成新版本，不破坏历史产品。
+      <div className="card">
+        <div className="card-header" style={{ marginBottom: 8 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 18 }}>外贸字段词典（全部默认生效 · 无需手动勾选）</h2>
+            <div className="muted" style={{ marginTop: 4 }}>
+              内置 53 项外贸通用字段自动作为 Codex / Claude / Gemini 录入时的<strong>防遗漏检查清单</strong>
+              ：资料里有的字段自动归位，没提到的自动留空；遇到本词典未覆盖的品类专属参数，AI 也可通过 MCP 自动新增，或由你在下方随时补充。
+            </div>
+          </div>
+          <div className="row-flex">
+            <span className="badge badge-green">全部生效：{fields.length} 项</span>
+            {customCount > 0 && <span className="badge badge-blue">含自定义 {customCount} 项</span>}
           </div>
         </div>
-        <span className="badge badge-blue">
-          已启用 {selectedKeys.size} / {fields.length}
-        </span>
+        <div className="row-flex" style={{ marginTop: 10 }}>
+          <input
+            className="input"
+            style={{ width: 320 }}
+            placeholder="快速检索字段名、英文名或 field_key..."
+            value={globalSearch}
+            onChange={(e) => setGlobalSearch(e.target.value)}
+          />
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setShowCustomForm((v) => !v)}
+          >
+            <Plus size={14} /> 新增品类专属字段
+          </button>
+        </div>
       </div>
 
-      {isLoading && <div className="card">正在加载字段目录...</div>}
-      {error && <div className="card badge-red">{(error as Error).message}</div>}
-
-      {FIELD_GROUPS.map((group) => {
-        const allItems = byGroup[group.key] || [];
-        const filterText = (groupFilters[group.key] || "").trim().toLowerCase();
-        const visibleItems = filterText
-          ? allItems.filter(
-              (f) =>
-                (f.label_i18n.zh || "").toLowerCase().includes(filterText) ||
-                (f.label_i18n.en || "").toLowerCase().includes(filterText) ||
-                f.field_key.toLowerCase().includes(filterText),
-            )
-          : allItems;
-        const selectedCount = allItems.filter((f) => selectedKeys.has(f.field_key)).length;
-        const isCollapsed = !!collapsed[group.key];
-
-        return (
-          <div className="card" key={group.key}>
-            <div className="card-header" style={{ marginBottom: isCollapsed ? 0 : 12 }}>
-              <button
-                type="button"
-                className="btn"
-                style={{ border: "none", padding: 0, fontWeight: 600, fontSize: 15 }}
-                onClick={() => setCollapsed((p) => ({ ...p, [group.key]: !p[group.key] }))}
-              >
-                {isCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-                {group.label}
-              </button>
-              <span className="muted">
-                {selectedCount} / {allItems.length}
-              </span>
-            </div>
-
-            {!isCollapsed && (
-              <>
-                <div className="row-flex" style={{ justifyContent: "space-between" }}>
-                  <input
-                    className="input"
-                    style={{ width: 260 }}
-                    placeholder="搜索当前分组字段"
-                    value={groupFilters[group.key] || ""}
-                    onChange={(e) => setGroupFilters((p) => ({ ...p, [group.key]: e.target.value }))}
-                  />
-                  <div className="row-flex">
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => selectAllInGroup(group.key, visibleItems)}
-                    >
-                      全选
-                    </button>
-                    <button type="button" className="btn" onClick={() => clearGroup(visibleItems)}>
-                      清空
-                    </button>
-                  </div>
-                </div>
-
-                <div className="field-grid">
-                  {visibleItems.map((f) => {
-                    const isCustom = f.capabilities?.is_builtin === false;
-                    return (
-                      <label className="field-item" key={f.field_key}>
-                        <input
-                          type="checkbox"
-                          checked={selectedKeys.has(f.field_key)}
-                          onChange={() => toggleKey(f.field_key)}
-                        />
-                        <span>{f.label_i18n.zh || f.field_key}</span>
-                        <span className="muted">({f.value_type})</span>
-                        {f.standard_unit && <span className="badge">{f.standard_unit}</span>}
-                        {isCustom && <span className="badge badge-blue">自定义</span>}
-                      </label>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </div>
-        );
-      })}
-
-      <button
-        type="button"
-        className="add-custom-bar"
-        onClick={() => setShowCustomForm((v) => !v)}
-      >
-        <Plus size={15} style={{ verticalAlign: "middle", marginRight: 6 }} />
-        添加自定义字段
-      </button>
-
       {showCustomForm && (
-        <div className="card" style={{ marginTop: 12 }}>
+        <div className="card">
           <h3 className="card-title" style={{ marginBottom: 12 }}>
             新增自定义外贸字段
           </h3>
           <div className="row-flex" style={{ marginBottom: 10 }}>
             <input
               className="input"
-              placeholder="稳定 key（如 impeller_diameter）"
+              placeholder="稳定 key（如 oem_part_number）"
               value={customKey}
               onChange={(e) => setCustomKey(e.target.value)}
             />
             <input
               className="input"
-              placeholder="中文名称（如 叶轮直径）"
+              placeholder="中文名称（如 OEM 零件号）"
               value={customZh}
               onChange={(e) => setCustomZh(e.target.value)}
             />
             <input
               className="input"
-              placeholder="英文名称（如 Impeller Diameter）"
+              placeholder="英文名称（如 OEM Part Number）"
               value={customEn}
               onChange={(e) => setCustomEn(e.target.value)}
             />
@@ -286,6 +192,66 @@ export function FieldCatalogPage() {
           </div>
         </div>
       )}
+
+      {isLoading && <div className="card">正在加载字段词典...</div>}
+      {error && <div className="card badge-red">{(error as Error).message}</div>}
+
+      {FIELD_GROUPS.map((group) => {
+        const allItems = byGroup[group.key] || [];
+        const visibleItems = keyword
+          ? allItems.filter(
+              (f) =>
+                (f.label_i18n.zh || "").toLowerCase().includes(keyword) ||
+                (f.label_i18n.en || "").toLowerCase().includes(keyword) ||
+                f.field_key.toLowerCase().includes(keyword),
+            )
+          : allItems;
+        if (keyword && visibleItems.length === 0) return null;
+        const isCollapsed = !!collapsed[group.key] && !keyword;
+
+        return (
+          <div className="card" key={group.key}>
+            <div className="card-header" style={{ marginBottom: isCollapsed ? 0 : 10 }}>
+              <button
+                type="button"
+                className="btn"
+                style={{ border: "none", padding: 0, fontWeight: 600, fontSize: 15 }}
+                onClick={() => setCollapsed((p) => ({ ...p, [group.key]: !p[group.key] }))}
+              >
+                {isCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+                {group.label}
+              </button>
+              <span className="muted">{visibleItems.length} 项</span>
+            </div>
+
+            {!isCollapsed && (
+              <div className="field-grid">
+                {visibleItems.map((f) => {
+                  const isCustom = f.capabilities?.is_builtin === false;
+                  return (
+                    <div
+                      className="field-item"
+                      key={f.field_key}
+                      style={{
+                        border: "1px solid var(--border)",
+                        borderRadius: 8,
+                        padding: "7px 10px",
+                        background: isCustom ? "#f0f9ff" : "#f8fafc",
+                      }}
+                    >
+                      <span style={{ fontWeight: 500 }}>{f.label_i18n.zh || f.field_key}</span>
+                      <code className="muted">{f.field_key}</code>
+                      <span className="muted">({f.value_type})</span>
+                      {f.standard_unit && <span className="badge">{f.standard_unit}</span>}
+                      {isCustom && <span className="badge badge-blue">自定义</span>}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

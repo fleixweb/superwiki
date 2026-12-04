@@ -27,7 +27,8 @@ const CLOUD_PRESETS = [
 ];
 
 const MCP_TOOL_LIST = [
-  { name: "list_fields", desc: "读取内置与自定义字段目录，便于 AI 录入前对齐字段" },
+  { name: "list_fields", desc: "读取全部 53+ 内置与自定义字段词典，作为 AI 录入防遗漏清单" },
+  { name: "create_custom_field", desc: "遇到资料里的品类专属参数（如 OEM 零件号、适配机型）时自动新增自定义字段" },
   { name: "search_products", desc: "按关键词、型号或语义混合检索已发布产品" },
   { name: "compare_products", desc: "对比多个型号规格参数与差异" },
   { name: "match_requirement", desc: "按客户硬性规格要求筛选达标型号" },

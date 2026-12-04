@@ -21,7 +21,7 @@ type TabKey = "dashboard" | "products" | "fields" | "imports" | "proposals" | "s
 
 export function App() {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<TabKey>("fields");
+  const [tab, setTab] = useState<TabKey>("products");
   const initialCfg = getApiConfig();
   const [baseUrl, setBaseUrl] = useState(initialCfg.baseUrl);
   const [token, setToken] = useState(initialCfg.token);
@@ -73,7 +73,7 @@ export function App() {
           className={`nav-btn ${tab === "fields" ? "active" : ""}`}
           onClick={() => setTab("fields")}
         >
-          <SlidersHorizontal size={16} /> 七组字段目录
+          <SlidersHorizontal size={16} /> 字段词典 (53+)
         </button>
         <button
           type="button"
