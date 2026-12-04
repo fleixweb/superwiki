@@ -62,6 +62,17 @@ export function SearchRagAuditPage() {
           </button>
         </div>
 
+        {searchMutation.isError && (
+          <div className="badge-red" style={{ padding: 8, borderRadius: 6, marginBottom: 10 }}>
+            检索失败：{(searchMutation.error as Error).message}
+          </div>
+        )}
+        {workflowMutation.isError && (
+          <div className="badge-red" style={{ padding: 8, borderRadius: 6, marginBottom: 10 }}>
+            工作流运行失败：{(workflowMutation.error as Error).message}
+          </div>
+        )}
+
         {searchMutation.data && (
           <div style={{ marginBottom: 12 }}>
             <div className="muted" style={{ marginBottom: 6 }}>

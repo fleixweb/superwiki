@@ -29,6 +29,8 @@ export function ImportsReviewPage() {
   const [candSearch, setCandSearch] = useState("");
   const [candFilter, setCandFilter] = useState<"all" | "pending" | "flagged">("all");
   const [batchNotice, setBatchNotice] = useState<string | null>(null);
+  const [editingCandId, setEditingCandId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
 
   const { data: jobs = [], isLoading } = useQuery({
     queryKey: ["imports"],
@@ -66,18 +68,22 @@ export function ImportsReviewPage() {
       candidateId,
       decision,
       publishImmediately,
+      displayName,
     }: {
       jobId: string;
       candidateId: string;
       decision: string;
       publishImmediately: boolean;
+      displayName?: string;
     }) =>
       api.reviewCandidate(jobId, {
         candidate_id: candidateId,
         decision,
         publish_immediately: publishImmediately,
+        ...(displayName ? { display_name: displayName } : {}),
       }),
     onSuccess: () => {
+      setEditingCandId(null);
       queryClient.invalidateQueries({ queryKey: ["candidates", selectedJobId] });
       queryClient.invalidateQueries({ queryKey: ["imports"] });
       queryClient.invalidateQueries({ queryKey: ["products"] });
@@ -96,8 +102,9 @@ export function ImportsReviewPage() {
       queryClient.invalidateQueries({ queryKey: ["candidates", selectedJobId] });
       queryClient.invalidateQueries({ queryKey: ["imports"] });
       queryClient.invalidateQueries({ queryKey: ["products"] });
+      const failedNote = res.failed_count ? `，失败 ${res.failed_count} 条` : "";
       setBatchNotice(
-        `批量发布完成：已通过并发布 ${res.approved_count} 条，跳过异常项 ${res.skipped_flagged_count} 条，剩余待审 ${res.remaining_pending} 条。`,
+        `批量发布完成：已通过并发布 ${res.approved_count} 条，跳过异常项 ${res.skipped_flagged_count} 条${failedNote}，剩余待审 ${res.remaining_pending} 条。`,
       );
     },
   });
@@ -284,6 +291,11 @@ export function ImportsReviewPage() {
               批量发布失败：{(batchReviewMutation.error as Error).message}
             </div>
           )}
+          {reviewMutation.isError && (
+            <div className="badge-red" style={{ padding: 8, borderRadius: 6, marginBottom: 10 }}>
+              审核操作失败：{(reviewMutation.error as Error).message}
+            </div>
+          )}
 
           {candidates.length > 0 && (
             <div className="row-flex" style={{ marginBottom: 12, justifyContent: "space-between" }}>
@@ -402,37 +414,81 @@ export function ImportsReviewPage() {
                 );
               })()}
               {c.review_status === "pending" && (
-                <div className="row-flex">
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={reviewMutation.isPending}
-                    onClick={() =>
-                      reviewMutation.mutate({
-                        jobId: selectedJobId,
-                        candidateId: c.candidate_id,
-                        decision: "approve",
-                        publishImmediately: true,
-                      })
-                    }
-                  >
-                    <Check size={14} /> 审核通过并发布正式版本
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-danger"
-                    disabled={reviewMutation.isPending}
-                    onClick={() =>
-                      reviewMutation.mutate({
-                        jobId: selectedJobId,
-                        candidateId: c.candidate_id,
-                        decision: "reject",
-                        publishImmediately: false,
-                      })
-                    }
-                  >
-                    <X size={14} /> 拒绝候选
-                  </button>
+                <div>
+                  {editingCandId === c.candidate_id && (
+                    <div className="row-flex" style={{ marginBottom: 8 }}>
+                      <input
+                        className="input"
+                        style={{ flex: 1, minWidth: 220 }}
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        placeholder="修正产品名称"
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={!editName.trim() || reviewMutation.isPending}
+                        onClick={() =>
+                          reviewMutation.mutate({
+                            jobId: selectedJobId,
+                            candidateId: c.candidate_id,
+                            decision: "edit",
+                            publishImmediately: true,
+                            displayName: editName.trim(),
+                          })
+                        }
+                      >
+                        <Check size={14} /> 保存修正并发布
+                      </button>
+                      <button type="button" className="btn" onClick={() => setEditingCandId(null)}>
+                        取消
+                      </button>
+                    </div>
+                  )}
+                  <div className="row-flex">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={reviewMutation.isPending}
+                      onClick={() =>
+                        reviewMutation.mutate({
+                          jobId: selectedJobId,
+                          candidateId: c.candidate_id,
+                          decision: "approve",
+                          publishImmediately: true,
+                        })
+                      }
+                    >
+                      <Check size={14} /> 审核通过并发布正式版本
+                    </button>
+                    {editingCandId !== c.candidate_id && (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => {
+                          setEditingCandId(c.candidate_id);
+                          setEditName(c.display_name);
+                        }}
+                      >
+                        修改名称并发布
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      disabled={reviewMutation.isPending}
+                      onClick={() =>
+                        reviewMutation.mutate({
+                          jobId: selectedJobId,
+                          candidateId: c.candidate_id,
+                          decision: "reject",
+                          publishImmediately: false,
+                        })
+                      }
+                    >
+                      <X size={14} /> 拒绝候选
+                    </button>
+                  </div>
                 </div>
               )}
               </div>

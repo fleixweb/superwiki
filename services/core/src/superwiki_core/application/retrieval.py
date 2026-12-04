@@ -518,6 +518,42 @@ async def match_customer_requirements(
                 ok = str(target) in opts
                 entry = {"field_key": fkey, "actual": sorted(opts)}
                 (matched if ok else unmatched).append(entry)
+            elif vtype == FieldValueType.BOOLEAN and fv.value_bool is not None:
+                expected_bool = target if isinstance(target, bool) else str(target).strip().lower() in ("true", "1", "yes")
+                ok = fv.value_bool == expected_bool
+                entry = {"field_key": fkey, "actual": fv.value_bool, "target": expected_bool}
+                (matched if ok else unmatched).append(entry)
+            elif vtype == FieldValueType.RANGE and (fv.value_num_min is not None or fv.value_num_max is not None):
+                try:
+                    conv = convert_to_standard(float(target), unit, fv.standard_unit)
+                    cmp_val = conv.standard_value
+                except (UnitConversionError, TypeError, ValueError) as exc:
+                    unknown.append({"field_key": fkey, "reason": str(exc)})
+                    continue
+                min_ok = fv.value_num_min is None or (
+                    cmp_val >= fv.value_num_min if fv.range_min_inclusive else cmp_val > fv.value_num_min
+                )
+                max_ok = fv.value_num_max is None or (
+                    cmp_val <= fv.value_num_max if fv.range_max_inclusive else cmp_val < fv.value_num_max
+                )
+                ok = min_ok and max_ok
+                entry = {
+                    "field_key": fkey,
+                    "actual": {"min": fv.value_num_min, "max": fv.value_num_max},
+                    "unit": fv.standard_unit,
+                    "target": cmp_val,
+                }
+                (matched if ok else unmatched).append(entry)
+            elif vtype == FieldValueType.DATE and fv.value_date is not None:
+                actual_iso = fv.value_date.date().isoformat()
+                target_iso = str(target).strip()[:10]
+                ok = (
+                    (op == "eq" and actual_iso == target_iso)
+                    or (op == "lte" and actual_iso <= target_iso)
+                    or (op == "gte" and actual_iso >= target_iso)
+                )
+                entry = {"field_key": fkey, "actual": actual_iso, "target": target_iso}
+                (matched if ok else unmatched).append(entry)
             else:
                 unknown.append({"field_key": fkey, "reason": f"Unsupported match op '{op}' for type '{vtype.value}'."})
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, File, Header, UploadFile
@@ -37,6 +38,7 @@ from superwiki_core.application.products import (
 from superwiki_core.application.proposals import confirm_proposal_and_publish
 from superwiki_core.application.retrieval import unified_search
 from superwiki_core.application.workflows import run_preset_workflow
+from superwiki_core.config import settings
 from superwiki_core.domain.enums import FieldGroup, FieldValueType
 from superwiki_core.infrastructure.db.models.governance import AuditLog, ChangeProposal
 from superwiki_core.infrastructure.db.models.importing import AsyncTask, ImportCandidate, ImportJob
@@ -185,7 +187,7 @@ async def patch_field(
 async def list_products(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     _actor: Annotated[ActorContext, Depends(require_admin_actor)],
-    limit: int = 100,
+    limit: int = 500,
 ) -> list[dict[str, Any]]:
     products = list(
         (
@@ -193,7 +195,7 @@ async def list_products(
                 select(Product)
                 .where(Product.is_deleted.is_(False))
                 .order_by(desc(Product.updated_at))
-                .limit(min(limit, 200))
+                .limit(min(limit, 2000))
             )
         ).all()
     )
@@ -454,12 +456,12 @@ async def attach_product_image(
 async def list_proposals(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     _actor: Annotated[ActorContext, Depends(require_admin_actor)],
-    limit: int = 50,
+    limit: int = 100,
 ) -> list[dict[str, Any]]:
     rows = list(
         (
             await session.scalars(
-                select(ChangeProposal).order_by(desc(ChangeProposal.created_at)).limit(min(limit, 200))
+                select(ChangeProposal).order_by(desc(ChangeProposal.created_at)).limit(min(limit, 500))
             )
         ).all()
     )
@@ -484,11 +486,17 @@ async def confirm_proposal(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_admin_actor)],
 ) -> dict[str, Any]:
-    proposal, version = await confirm_proposal_and_publish(
-        session,
-        actor=actor,
-        proposal_id=proposal_id,
-    )
+    try:
+        proposal, version = await confirm_proposal_and_publish(
+            session,
+            actor=actor,
+            proposal_id=proposal_id,
+        )
+    except DomainServiceError as exc:
+        if exc.code == "VERSION_CONFLICT":
+            # Persist conflicted proposal status and failure audit log before returning 409
+            await session.commit()
+        raise
     await session.commit()
     return {
         "proposal_id": str(proposal.id),
@@ -530,12 +538,12 @@ async def list_audit_logs(
 async def list_import_jobs(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     _actor: Annotated[ActorContext, Depends(require_admin_actor)],
-    limit: int = 50,
+    limit: int = 100,
 ) -> list[dict[str, Any]]:
     rows = list(
         (
             await session.scalars(
-                select(ImportJob).order_by(desc(ImportJob.created_at)).limit(min(limit, 200))
+                select(ImportJob).order_by(desc(ImportJob.created_at)).limit(min(limit, 500))
             )
         ).all()
     )
@@ -794,6 +802,17 @@ class EmbeddingSettingsUpdatePayload(BaseModel):
     local_embedding_cache_dir: str | None = None
     local_embedding_hf_endpoint: str | None = None
     local_embedding_idle_ttl_seconds: float | None = Field(default=None, ge=10.0, le=86400.0)
+
+
+@router.get("/settings/runtime-info")
+async def get_runtime_info(
+    _actor: Annotated[ActorContext, Depends(require_admin_actor)],
+) -> dict[str, Any]:
+    return {
+        "runtime_mode": settings.runtime_mode,
+        "database_url": settings.database_url,
+        "storage_root": str(Path(settings.storage_root).resolve()),
+    }
 
 
 @router.get("/settings/embedding")

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from superwiki_core.api.deps import require_agent_actor
 from superwiki_core.application.auth import ActorContext
+from superwiki_core.application.errors import DomainServiceError
 from superwiki_core.application.importing import push_external_import_candidates
 from superwiki_core.application.products import get_published_product_detail
 from superwiki_core.application.proposals import create_change_proposal
@@ -58,13 +59,35 @@ class WorkflowRunPayload(BaseModel):
     top_k: int = Field(default=5, ge=1, le=20)
 
 
+def _require_read_scope(actor: ActorContext) -> set[uuid.UUID] | None:
+    if not actor.can_perform("read_products"):
+        raise DomainServiceError(
+            "SCOPE_DENIED",
+            "Agent credential lacks 'read_products' scope.",
+            status_code=403,
+        )
+    raw_ids = actor.allowed_scopes.get("product_ids")
+    if raw_ids is None:
+        return None
+    allowed: set[uuid.UUID] = set()
+    for pid in raw_ids:
+        try:
+            allowed.add(uuid.UUID(str(pid)))
+        except ValueError:
+            continue
+    return allowed
+
+
 @router.get("/products/{product_id}")
 async def get_published_product(
     product_id: uuid.UUID,
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    _actor: Annotated[ActorContext, Depends(require_agent_actor)],
+    actor: Annotated[ActorContext, Depends(require_agent_actor)],
     version_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
+    allowed_ids = _require_read_scope(actor)
+    if allowed_ids is not None and product_id not in allowed_ids:
+        raise DomainServiceError("SCOPE_DENIED", "Product is outside credential scope.", status_code=403)
     return await get_published_product_detail(
         session,
         product_id=product_id,
@@ -125,14 +148,16 @@ async def submit_proposal(
 async def search_products_endpoint(
     payload: SearchPayload,
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    _actor: Annotated[ActorContext, Depends(require_agent_actor)],
+    actor: Annotated[ActorContext, Depends(require_agent_actor)],
 ) -> dict[str, Any]:
+    allowed_ids = _require_read_scope(actor)
     sel = get_embedding_selection()
     return await unified_search(
         session,
         query=payload.query,
         strategy=payload.strategy,
         top_k=payload.top_k,
+        allowed_product_ids=allowed_ids,
         embedding_provider=sel.provider,
         embedding_profile_key=sel.profile_key,
     )
@@ -142,8 +167,11 @@ async def search_products_endpoint(
 async def compare_products_endpoint(
     payload: ComparePayload,
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    _actor: Annotated[ActorContext, Depends(require_agent_actor)],
+    actor: Annotated[ActorContext, Depends(require_agent_actor)],
 ) -> dict[str, Any]:
+    allowed_ids = _require_read_scope(actor)
+    if allowed_ids is not None and any(pid not in allowed_ids for pid in payload.product_ids):
+        raise DomainServiceError("SCOPE_DENIED", "One or more products are outside credential scope.", status_code=403)
     return await compare_published_products(
         session,
         product_ids=payload.product_ids,
@@ -155,11 +183,13 @@ async def compare_products_endpoint(
 async def match_products_endpoint(
     payload: MatchPayload,
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    _actor: Annotated[ActorContext, Depends(require_agent_actor)],
+    actor: Annotated[ActorContext, Depends(require_agent_actor)],
 ) -> dict[str, Any]:
+    allowed_ids = _require_read_scope(actor)
     return await match_customer_requirements(
         session,
         conditions=payload.conditions,
+        allowed_product_ids=allowed_ids,
         top_k=payload.top_k,
     )
 
@@ -171,11 +201,13 @@ async def run_workflow_endpoint(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     actor: Annotated[ActorContext, Depends(require_agent_actor)],
 ) -> dict[str, Any]:
+    allowed_ids = _require_read_scope(actor)
     res = await run_preset_workflow(
         session,
         actor=actor,
         workflow_key=workflow_key,
         query=payload.query,
+        allowed_product_ids=allowed_ids,
         top_k=payload.top_k,
         embedding_provider=get_embedding_selection().provider,
     )

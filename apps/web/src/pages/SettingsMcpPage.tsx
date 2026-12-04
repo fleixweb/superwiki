@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Cpu, RefreshCw, Save, Sparkles } from "lucide-react";
-import { api, type EmbeddingSettingsView } from "../api/client";
+import { api, type EmbeddingSettingsView, type RuntimeInfoView } from "../api/client";
 
 type McpClientKey = "claude" | "codex" | "gemini" | "generic";
 
@@ -49,26 +49,41 @@ function providerBadge(provider: string): { label: string; className: string } {
   return { label: "零配置纯本地检索（结构化 + 分词 + 型号）", className: "badge-amber" };
 }
 
-function buildMcpSnippet(client: McpClientKey, projectPath: string): { filename: string; content: string } {
+function buildMcpSnippet(
+  client: McpClientKey,
+  projectPath: string,
+  runtimeInfo?: RuntimeInfoView,
+): { filename: string; content: string } {
   const cleanPath = projectPath.trim().replace(/\/$/, "");
   const corePath = cleanPath ? `${cleanPath}/services/core` : "services/core";
   const args = ["run", "--project", corePath, "python", "-m", "superwiki_core.api.mcp_server"];
+  const env: Record<string, string> = {};
+  if (runtimeInfo?.database_url) env.SUPERWIKI_DATABASE_URL = runtimeInfo.database_url;
+  if (runtimeInfo?.storage_root) env.SUPERWIKI_STORAGE_ROOT = runtimeInfo.storage_root;
 
   if (client === "codex") {
     const tomlArgs = args.map((a) => `"${a.replace(/\\/g, "\\\\")}"`).join(", ");
+    let toml = `[mcp_servers.superwiki]\ncommand = "uv"\nargs = [${tomlArgs}]\n`;
+    if (Object.keys(env).length > 0) {
+      toml += `\n[mcp_servers.superwiki.env]\n`;
+      for (const [k, v] of Object.entries(env)) {
+        toml += `${k} = "${v.replace(/\\/g, "\\\\")}"\n`;
+      }
+    }
     return {
       filename: "~/.codex/config.toml",
-      content: `[mcp_servers.superwiki]\ncommand = "uv"\nargs = [${tomlArgs}]\n`,
+      content: toml,
     };
   }
 
+  const serverEntry: Record<string, unknown> = { command: "uv", args };
+  if (Object.keys(env).length > 0) {
+    serverEntry.env = env;
+  }
   const jsonBody = JSON.stringify(
     {
       mcpServers: {
-        superwiki: {
-          command: "uv",
-          args,
-        },
+        superwiki: serverEntry,
       },
     },
     null,
@@ -98,6 +113,11 @@ export function SettingsMcpPage() {
   const { data: settings, isLoading, error } = useQuery({
     queryKey: ["embedding-settings"],
     queryFn: api.getEmbeddingSettings,
+    retry: false,
+  });
+  const { data: runtimeInfo } = useQuery({
+    queryKey: ["runtime-info"],
+    queryFn: api.getRuntimeInfo,
     retry: false,
   });
 
@@ -164,7 +184,10 @@ export function SettingsMcpPage() {
     },
   });
 
-  const mcpSnippet = useMemo(() => buildMcpSnippet(mcpClient, projectPath), [mcpClient, projectPath]);
+  const mcpSnippet = useMemo(
+    () => buildMcpSnippet(mcpClient, projectPath, runtimeInfo),
+    [mcpClient, projectPath, runtimeInfo],
+  );
 
   const copyText = (key: string, text: string) => {
     navigator.clipboard?.writeText(text);

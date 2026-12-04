@@ -144,6 +144,12 @@ export interface EmbeddingSettingsView {
   local_onnx_loaded: boolean;
 }
 
+export interface RuntimeInfoView {
+  runtime_mode: string;
+  database_url: string;
+  storage_root: string;
+}
+
 export interface RebuildIndexesResponse {
   rebuilt_products: number;
   embedding_provider: string;
@@ -293,6 +299,8 @@ export const api = {
       import_job_id: string;
       approved_count: number;
       skipped_flagged_count: number;
+      failed_count?: number;
+      errors?: Array<{ candidate_id: string; display_name: string; code: string; message: string }>;
       remaining_pending: number;
       job_status: string;
     }>(`/api/v1/admin/imports/${jobId}/review-batch`, {
@@ -315,6 +323,7 @@ export const api = {
       body: JSON.stringify({ query, top_k: 5 }),
     }),
   listAuditLogs: () => request<AuditLogItem[]>("/api/v1/admin/audit-logs"),
+  getRuntimeInfo: () => request<RuntimeInfoView>("/api/v1/admin/settings/runtime-info"),
   getEmbeddingSettings: () =>
     request<EmbeddingSettingsView>("/api/v1/admin/settings/embedding"),
   updateEmbeddingSettings: (payload: Record<string, unknown>) =>

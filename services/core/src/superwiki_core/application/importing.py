@@ -15,6 +15,7 @@ from superwiki_core.application.auth import ActorContext
 from superwiki_core.application.errors import DomainServiceError
 from superwiki_core.application.products import create_product_draft, publish_product_version
 from superwiki_core.domain.enums import CandidateReviewStatus, ImportJobStatus
+from superwiki_core.domain.units import UnitConversionError, convert_to_standard
 from superwiki_core.infrastructure.db.base import utcnow
 from superwiki_core.infrastructure.db.models.importing import AsyncTask, ImportCandidate, ImportJob
 from superwiki_core.infrastructure.parsers import ParsedProductCandidate
@@ -42,6 +43,7 @@ def audit_candidate_batch(candidates_data: list[dict[str, Any]]) -> dict[int, li
     """
     warnings_by_idx: dict[int, list[dict[str, Any]]] = {i: [] for i in range(len(candidates_data))}
     numeric_samples: dict[str, list[tuple[int, float]]] = {}
+    field_base_unit: dict[str, str] = {}
     seen_identity: dict[tuple[str, str], int] = {}
 
     for idx, prod in enumerate(candidates_data):
@@ -85,8 +87,18 @@ def audit_candidate_batch(candidates_data: list[dict[str, Any]]) -> dict[int, li
                 continue
             fk = str(field.get("field_key") or "")
             val = field.get("value")
+            unit = field.get("unit")
             if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
-                numeric_samples.setdefault(fk, []).append((idx, float(val)))
+                norm_val = float(val)
+                if isinstance(unit, str) and unit.strip():
+                    u = unit.strip()
+                    base_u = field_base_unit.setdefault(fk, u)
+                    if u != base_u:
+                        try:
+                            norm_val = convert_to_standard(norm_val, u, base_u).standard_value
+                        except UnitConversionError:
+                            pass
+                numeric_samples.setdefault(fk, []).append((idx, norm_val))
             elif isinstance(val, dict):
                 v_min = val.get("min")
                 v_max = val.get("max")
@@ -380,10 +392,12 @@ async def review_import_candidate(
         raise DomainServiceError("NOT_FOUND", "Import job not found.", status_code=404)
 
     cand = await session.scalar(
-        select(ImportCandidate).where(
+        select(ImportCandidate)
+        .where(
             ImportCandidate.id == candidate_id,
             ImportCandidate.import_job_id == job_id,
         )
+        .with_for_update()
     )
     if cand is None:
         raise DomainServiceError("NOT_FOUND", "Import candidate not found.", status_code=404)
@@ -399,6 +413,15 @@ async def review_import_candidate(
     if decision == "reject":
         cand.review_status = CandidateReviewStatus.REJECTED.value
         await session.flush()
+        all_cands = list(
+            (await session.scalars(select(ImportCandidate).where(ImportCandidate.import_job_id == job_id))).all()
+        )
+        if all(c.review_status != CandidateReviewStatus.PENDING.value for c in all_cands):
+            has_published = any(c.target_product_id is not None for c in all_cands)
+            job.status = (
+                ImportJobStatus.PUBLISHED.value if has_published else ImportJobStatus.DELETED.value
+            )
+            await session.flush()
         await record_audit(
             session,
             actor_type=actor.actor_type,
@@ -502,6 +525,7 @@ async def batch_review_import_candidates(
 
     approved_count = 0
     skipped_flagged_count = 0
+    failed_items: list[dict[str, Any]] = []
     for idx, cand in enumerate(all_cands):
         if cand.review_status != CandidateReviewStatus.PENDING.value:
             continue
@@ -510,16 +534,27 @@ async def batch_review_import_candidates(
         if skip_flagged and warnings:
             skipped_flagged_count += 1
             continue
-        await review_import_candidate(
-            session,
-            actor=actor,
-            job_id=job_id,
-            candidate_id=cand.id,
-            decision="approve",
-            publish_immediately=publish_immediately,
-            reviewed_by=reviewed_by,
-        )
-        approved_count += 1
+        try:
+            async with session.begin_nested():
+                await review_import_candidate(
+                    session,
+                    actor=actor,
+                    job_id=job_id,
+                    candidate_id=cand.id,
+                    decision="approve",
+                    publish_immediately=publish_immediately,
+                    reviewed_by=reviewed_by,
+                )
+            approved_count += 1
+        except DomainServiceError as exc:
+            failed_items.append(
+                {
+                    "candidate_id": str(cand.id),
+                    "display_name": cand.display_name,
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            )
 
     remaining_pending = sum(
         1 for c in all_cands if c.review_status == CandidateReviewStatus.PENDING.value
@@ -528,6 +563,8 @@ async def batch_review_import_candidates(
         "import_job_id": str(job.id),
         "approved_count": approved_count,
         "skipped_flagged_count": skipped_flagged_count,
+        "failed_count": len(failed_items),
+        "errors": failed_items[:20],
         "remaining_pending": remaining_pending,
         "job_status": job.status,
     }

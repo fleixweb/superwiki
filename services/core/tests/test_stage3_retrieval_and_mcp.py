@@ -277,3 +277,26 @@ def test_spreadsheet_numeric_and_unit_parsing_and_header_sync() -> None:
     )
     assert ver.display_name == "New Name"
     assert ver.model_code == "NEW-2"
+
+
+def test_batch_outlier_audit_normalizes_units_and_agent_read_scope() -> None:
+    from superwiki_core.api.agent import _require_read_scope
+    from superwiki_core.application.auth import ActorContext
+    from superwiki_core.application.errors import DomainServiceError
+    from superwiki_core.application.importing import audit_candidate_batch
+
+    # 1 kg == 1000 g: must NOT be falsely flagged as numeric outlier
+    unit_batch = [
+        {"display_name": f"P-{i}", "model_code": f"M-{i}", "fields": [{"field_key": "weight", "value": 1.0, "unit": "kg"}]}
+        for i in range(5)
+    ]
+    unit_batch.append(
+        {"display_name": "P-5", "model_code": "M-5", "fields": [{"field_key": "weight", "value": 1000, "unit": "g"}]}
+    )
+    assert audit_candidate_batch(unit_batch) == {}
+
+    # Agent without read_products scope must be rejected
+    no_read = ActorContext(actor_type="agent", allowed_scopes={"actions": ["propose_changes"]})
+    with pytest.raises(DomainServiceError) as exc_info:
+        _require_read_scope(no_read)
+    assert exc_info.value.code == "SCOPE_DENIED"
