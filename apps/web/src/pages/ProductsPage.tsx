@@ -232,129 +232,121 @@ export function ProductsPage() {
 
   return (
     <div>
-      {/* Toolbar */}
-      <div className="card" style={{ padding: "14px 16px" }}>
-        <div className="row-flex" style={{ justifyContent: "space-between", gap: 12 }}>
-          <div className="row-flex" style={{ gap: 10 }}>
-            <div className="input-icon-wrap">
-              <Search size={14} />
-              <input
-                className="input"
-                style={{ width: 250 }}
-                placeholder="搜索产品名称或型号..."
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-              />
-            </div>
-
-            <div className="segmented" role="tablist" aria-label="状态筛选">
-              <button
-                type="button"
-                className={`seg-btn ${statusFilter === "all" ? "active" : ""}`}
-                onClick={() => setStatusFilter("all")}
-              >
-                全部 ({products.length})
-              </button>
-              <button
-                type="button"
-                className={`seg-btn ${statusFilter === "published" ? "active" : ""}`}
-                onClick={() => setStatusFilter("published")}
-              >
-                已发布 ({publishedCount})
-              </button>
-              <button
-                type="button"
-                className={`seg-btn ${statusFilter === "draft" ? "active" : ""}`}
-                onClick={() => setStatusFilter("draft")}
-              >
-                草稿 ({draftCount})
-              </button>
-            </div>
+      {/* Edge-to-edge Linear toolbar */}
+      <div className="workspace-bar">
+        <div className="row-flex" style={{ gap: 10 }}>
+          <div className="input-icon-wrap">
+            <Search size={13} />
+            <input
+              className="input"
+              style={{ width: 250 }}
+              placeholder="搜索产品名称或型号..."
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+            />
           </div>
 
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setCreateOpen((v) => !v)}
-          >
-            <Plus size={14} /> 新建产品草稿
-          </button>
+          <div className="segmented" role="tablist" aria-label="状态筛选">
+            <button
+              type="button"
+              className={`seg-btn ${statusFilter === "all" ? "active" : ""}`}
+              onClick={() => setStatusFilter("all")}
+            >
+              全部 {products.length}
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${statusFilter === "published" ? "active" : ""}`}
+              onClick={() => setStatusFilter("published")}
+            >
+              已发布 {publishedCount}
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${statusFilter === "draft" ? "active" : ""}`}
+              onClick={() => setStatusFilter("draft")}
+            >
+              草稿 {draftCount}
+            </button>
+          </div>
         </div>
 
-        {createOpen && (
-          <div
-            style={{
-              marginTop: 14,
-              paddingTop: 14,
-              borderTop: "1px solid var(--border)",
-            }}
-          >
-            <div className="row-flex" style={{ gap: 8 }}>
-              <input
-                className="input"
-                style={{ width: 200 }}
-                placeholder="产品名称（必填）"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-              />
-              <input
-                className="input"
-                style={{ width: 150 }}
-                placeholder="型号（如 SW-3000X）"
-                value={modelCode}
-                onChange={(e) => setModelCode(e.target.value)}
-              />
-              <input
-                className="input"
-                style={{ width: 150 }}
-                placeholder="材质（如 304不锈钢）"
-                value={material}
-                onChange={(e) => setMaterial(e.target.value)}
-              />
-              <input
-                className="input"
-                style={{ width: 96 }}
-                type="number"
-                placeholder="重量"
-                value={weight}
-                onChange={(e) => setWeight(e.target.value)}
-              />
-              <select
-                className="select"
-                value={weightUnit}
-                onChange={(e) => setWeightUnit(e.target.value)}
-              >
-                <option value="kg">kg</option>
-                <option value="g">g</option>
-                <option value="lb">lb</option>
-              </select>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={!displayName.trim() || createMutation.isPending}
-                onClick={handleCreate}
-              >
-                保存草稿
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setCreateOpen(false)}
-              >
-                取消
-              </button>
-            </div>
-            {createMutation.isError && (
-              <div className="badge badge-red" style={{ marginTop: 10 }}>
-                {(createMutation.error as Error).message}
-              </div>
-            )}
-          </div>
-        )}
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => setCreateOpen((v) => !v)}
+        >
+          <Plus size={13} /> 新建产品
+        </button>
       </div>
 
-      {/* Product Table */}
-      <div className="card" style={{ padding: 0, overflow: "hidden" }}>
+      {createOpen && (
+        <div className="card" style={{ background: "var(--surface)" }}>
+          <div className="row-flex" style={{ gap: 8 }}>
+            <input
+              className="input"
+              style={{ width: 200 }}
+              placeholder="产品名称（必填）"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+            />
+            <input
+              className="input"
+              style={{ width: 150 }}
+              placeholder="型号（如 SW-3000X）"
+              value={modelCode}
+              onChange={(e) => setModelCode(e.target.value)}
+            />
+            <input
+              className="input"
+              style={{ width: 150 }}
+              placeholder="材质（如 304不锈钢）"
+              value={material}
+              onChange={(e) => setMaterial(e.target.value)}
+            />
+            <input
+              className="input"
+              style={{ width: 96 }}
+              type="number"
+              placeholder="重量"
+              value={weight}
+              onChange={(e) => setWeight(e.target.value)}
+            />
+            <select
+              className="select"
+              value={weightUnit}
+              onChange={(e) => setWeightUnit(e.target.value)}
+            >
+              <option value="kg">kg</option>
+              <option value="g">g</option>
+              <option value="lb">lb</option>
+            </select>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!displayName.trim() || createMutation.isPending}
+              onClick={handleCreate}
+            >
+              保存草稿
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setCreateOpen(false)}
+            >
+              取消
+            </button>
+          </div>
+          {createMutation.isError && (
+            <div className="badge badge-red" style={{ marginTop: 10 }}>
+              {(createMutation.error as Error).message}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Edge-to-edge Product Table */}
+      <div style={{ width: "100%", overflowX: "auto" }}>
         {isLoading && (
           <div className="muted" style={{ padding: 20 }}>
             加载产品列表...
