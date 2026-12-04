@@ -4,7 +4,6 @@ import {
   Bot,
   FileUp,
   LayoutDashboard,
-  Link2,
   Package,
   Search,
   Settings,
@@ -20,14 +19,14 @@ import { SettingsMcpPage } from "./pages/SettingsMcpPage";
 
 type TabKey = "dashboard" | "products" | "fields" | "imports" | "proposals" | "search" | "settings";
 
-const PAGE_META: Record<TabKey, { title: string; subtitle: string }> = {
-  dashboard: { title: "总览工作台", subtitle: "本地外贸产品知识库运行状态" },
-  products: { title: "产品知识库", subtitle: "点击任意产品查看完整属性表与防跳单视角预览" },
-  fields: { title: "字段词典", subtitle: "AI 提取防遗漏清单 · 支持自由扩展与防跳单隔离" },
-  imports: { title: "资料导入与审核", subtitle: "原件解析、批量异常体检与人工发布确认" },
-  proposals: { title: "Agent 提案 & MCP", subtitle: "结构化 Diff 审核与外部 AI 终端安全接入" },
-  search: { title: "检索 / 问答 / 审计", subtitle: "混合检索字段证据、未知项保留与引用溯源" },
-  settings: { title: "检索与 MCP 设置", subtitle: "云端/本地 ONNX 向量切换与多端 MCP 配置" },
+const PAGE_TITLES: Record<TabKey, string> = {
+  dashboard: "总览工作台",
+  products: "产品知识库",
+  fields: "字段词典",
+  imports: "资料导入与审核",
+  proposals: "Agent 提案",
+  search: "检索与问答",
+  settings: "检索与 MCP 设置",
 };
 
 export function App() {
@@ -62,18 +61,16 @@ export function App() {
     setConnOpen(false);
   };
 
-  const meta = PAGE_META[tab];
-
   return (
     <div className="layout">
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark" aria-hidden="true">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
               <path
                 d="M3 4.5L8 2L13 4.5V11.5L8 14L3 11.5V4.5Z"
                 stroke="currentColor"
-                strokeWidth="1.6"
+                strokeWidth="1.7"
                 strokeLinejoin="round"
               />
               <path
@@ -84,10 +81,7 @@ export function App() {
               />
             </svg>
           </div>
-          <div>
-            <h1>SuperWiki</h1>
-            <span>外贸产品知识库</span>
-          </div>
+          <h1>SuperWiki</h1>
         </div>
 
         <div className="nav-section-label">工作空间</div>
@@ -147,32 +141,24 @@ export function App() {
         </button>
 
         <div className="sidebar-footer">
-          <div className="health-chip" title={health.isSuccess ? "核心服务运行正常" : "无法连接本地核心服务"}>
-            <span className={`dot ${health.isSuccess ? "dot-green" : "dot-red"}`} />
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {health.isSuccess ? `本地核心 · v${health.data.version}` : "核心服务未连接"}
-            </span>
-          </div>
-        </div>
-      </aside>
-
-      <div className="main">
-        <header className="topbar">
-          <div className="topbar-title-group">
-            <h2 className="topbar-title">{meta.title}</h2>
-            <span className="topbar-subtitle">{meta.subtitle}</span>
-          </div>
-
           <div className="popover-anchor">
             <button
               type="button"
-              className="btn btn-sm"
+              className="nav-btn"
+              style={{ height: 32 }}
+              title="点击配置核心服务地址或本地访问令牌"
               onClick={() => setConnOpen((v) => !v)}
             >
-              <Link2 size={13} /> 连接设置
+              <span className={`dot ${health.isSuccess ? "dot-green" : "dot-red"}`} />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {health.isSuccess ? `本地核心 · v${health.data.version}` : "核心未连接"}
+              </span>
             </button>
             {connOpen && (
-              <div className="popover-panel">
+              <div
+                className="popover-panel"
+                style={{ left: 0, right: "auto", top: "auto", bottom: "calc(100% + 8px)" }}
+              >
                 <div style={{ fontWeight: 600, fontSize: 13 }}>核心服务连接</div>
                 <div>
                   <div className="muted" style={{ marginBottom: 4 }}>
@@ -218,6 +204,14 @@ export function App() {
               </div>
             )}
           </div>
+        </div>
+      </aside>
+
+      <div className="main">
+        <header className="topbar">
+          <div className="topbar-title-group">
+            <h2 className="topbar-title">{PAGE_TITLES[tab]}</h2>
+          </div>
         </header>
 
         <main className="content">
@@ -226,21 +220,21 @@ export function App() {
               <div className="stats-grid">
                 <div className="stat-card">
                   <div className="stat-label">产品总数</div>
-                  <div className="stat-value">{products.data?.length ?? "-"}</div>
+                  <div className="stat-value">{products.data?.length ?? "—"}</div>
                 </div>
                 <div className="stat-card">
                   <div className="stat-label">已发布正式版</div>
                   <div className="stat-value">
-                    {products.data?.filter((p) => p.latest_status === "published").length ?? "-"}
+                    {products.data?.filter((p) => p.latest_status === "published").length ?? "—"}
                   </div>
                 </div>
                 <div className="stat-card">
                   <div className="stat-label">待审核导入批次</div>
-                  <div className="stat-value">{imports.data ? pendingImports : "-"}</div>
+                  <div className="stat-value">{imports.data ? pendingImports : "—"}</div>
                 </div>
                 <div className="stat-card">
                   <div className="stat-label">待确认 Agent 提案</div>
-                  <div className="stat-value">{proposals.data ? pendingProposals : "-"}</div>
+                  <div className="stat-value">{proposals.data ? pendingProposals : "—"}</div>
                 </div>
               </div>
               <div className="card">

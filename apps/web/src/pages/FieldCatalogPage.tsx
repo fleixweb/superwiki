@@ -105,7 +105,7 @@ export function FieldCatalogPage() {
               onChange={(e) => setGlobalSearch(e.target.value)}
             />
           </div>
-          <span className="muted">全部生效 {fields.length}</span>
+          <span className="muted">全部生效 {isLoading ? "—" : fields.length}</span>
           {internalOnlyCount > 0 && (
             <span className="status-dot-label">
               <span className="dot dot-amber" /> 仅内部 {internalOnlyCount}
@@ -202,19 +202,27 @@ export function FieldCatalogPage() {
         </div>
       )}
 
-      {isLoading && (
-        <div className="muted" style={{ padding: "14px 20px", borderBottom: "1px solid var(--border)" }}>
-          正在加载字段词典...
-        </div>
-      )}
       {error && (
         <div style={{ padding: "12px 20px", borderBottom: "1px solid var(--border)" }}>
           <span className="badge badge-red">{(error as Error).message}</span>
         </div>
       )}
 
+      {isLoading &&
+        Array.from({ length: 6 }).map((_, idx) => (
+          <div className="list-row" key={`field-skel-${idx}`}>
+            <div className="row-flex" style={{ gap: 12 }}>
+              <span className="skeleton-bar" style={{ width: 110 }} />
+              <span className="skeleton-bar" style={{ width: 130 }} />
+              <span className="skeleton-bar" style={{ width: 52 }} />
+            </div>
+            <span className="skeleton-bar" style={{ width: 68 }} />
+          </div>
+        ))}
+
       {/* Linear-style flat grouped rows */}
-      {FIELD_GROUPS.map((group) => {
+      {!isLoading &&
+        FIELD_GROUPS.map((group) => {
         const allItems = byGroup[group.key] || [];
         const visibleItems = keyword
           ? allItems.filter(

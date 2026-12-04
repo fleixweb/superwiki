@@ -252,21 +252,21 @@ export function ProductsPage() {
               className={`seg-btn ${statusFilter === "all" ? "active" : ""}`}
               onClick={() => setStatusFilter("all")}
             >
-              全部 {products.length}
+              全部 {isLoading ? "—" : products.length}
             </button>
             <button
               type="button"
               className={`seg-btn ${statusFilter === "published" ? "active" : ""}`}
               onClick={() => setStatusFilter("published")}
             >
-              已发布 {publishedCount}
+              已发布 {isLoading ? "—" : publishedCount}
             </button>
             <button
               type="button"
               className={`seg-btn ${statusFilter === "draft" ? "active" : ""}`}
               onClick={() => setStatusFilter("draft")}
             >
-              草稿 {draftCount}
+              草稿 {isLoading ? "—" : draftCount}
             </button>
           </div>
         </div>
@@ -345,161 +345,194 @@ export function ProductsPage() {
         </div>
       )}
 
-      {/* Edge-to-edge Product Table */}
+      {/* Edge-to-edge Product Table (skeleton rows inside tbody, no gap above thead) */}
       <div style={{ width: "100%", overflowX: "auto" }}>
-        {isLoading && (
-          <div className="muted" style={{ padding: 20 }}>
-            加载产品列表...
-          </div>
-        )}
         {error && (
-          <div className="badge badge-red" style={{ margin: 16 }}>
-            {(error as Error).message}
+          <div style={{ padding: "10px 20px", borderBottom: "1px solid var(--border)" }}>
+            <span className="badge badge-red">{(error as Error).message}</span>
           </div>
         )}
         {uploadImgMutation.isError && (
-          <div className="badge badge-red" style={{ margin: 16 }}>
-            上传图片失败：{(uploadImgMutation.error as Error).message}
+          <div style={{ padding: "10px 20px", borderBottom: "1px solid var(--border)" }}>
+            <span className="badge badge-red">
+              上传图片失败：{(uploadImgMutation.error as Error).message}
+            </span>
           </div>
         )}
 
-        <table className="table">
+        <table className="table" style={{ tableLayout: "fixed" }}>
+          <colgroup>
+            <col style={{ width: 68 }} />
+            <col style={{ width: "42%" }} />
+            <col style={{ width: 170 }} />
+            <col style={{ width: 76 }} />
+            <col style={{ width: 96 }} />
+            <col style={{ width: 112 }} />
+            <col style={{ width: 176 }} />
+          </colgroup>
           <thead>
             <tr>
-              <th style={{ width: 84, paddingLeft: 18 }}>缩略图</th>
+              <th style={{ paddingLeft: 20 }}>图片</th>
               <th>产品名称</th>
-              <th style={{ width: 170 }}>公开型号</th>
-              <th style={{ width: 84 }}>版本</th>
-              <th style={{ width: 100 }}>状态</th>
-              <th style={{ width: 210, textAlign: "right", paddingRight: 18 }}>操作</th>
+              <th>公开型号</th>
+              <th>版本</th>
+              <th>状态</th>
+              <th>更新日期</th>
+              <th style={{ textAlign: "right", paddingRight: 20 }}>操作</th>
             </tr>
           </thead>
           <tbody>
-            {filteredProducts.map((p) => {
-              const imgs = p.images || [];
-              const isSelected = selectedProductId === p.product_id;
-              return (
-                <tr
-                  key={p.product_id}
-                  className={`clickable-row ${isSelected ? "selected-row" : ""}`}
-                  onClick={() => {
-                    setSelectedProductId(p.product_id);
-                    setAudience("internal");
-                  }}
-                >
-                  <td style={{ paddingLeft: 18 }} onClick={(e) => e.stopPropagation()}>
-                    <div className="row-flex" style={{ gap: 6 }}>
-                      {imgs.length > 0 ? (
-                        <AuthImage
-                          src={imgs[0].url}
-                          alt={imgs[0].caption || p.display_name}
-                          title="点击查看大图"
-                          onClick={() => setPreviewImg(imgs[0])}
-                          style={{
-                            width: 44,
-                            height: 44,
-                            objectFit: "contain",
-                            background: "#ffffff",
-                            border: "1px solid var(--border)",
-                            borderRadius: 6,
-                            cursor: "pointer",
-                          }}
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            width: 44,
-                            height: 44,
-                            borderRadius: 6,
-                            border: "1px dashed var(--border-strong)",
-                            background: "var(--surface-2)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            color: "var(--muted)",
-                            fontSize: 11,
-                          }}
-                        >
-                          无图
-                        </div>
-                      )}
-                      {imgs.length > 1 && <span className="muted">+{imgs.length - 1}</span>}
-                    </div>
+            {isLoading &&
+              Array.from({ length: 6 }).map((_, idx) => (
+                <tr key={`skeleton-${idx}`}>
+                  <td style={{ paddingLeft: 20 }}>
+                    <span className="skeleton-bar" style={{ width: 36, height: 36, borderRadius: 6 }} />
                   </td>
                   <td>
-                    <div style={{ fontWeight: 550, color: "var(--text)" }}>{p.display_name}</div>
-                    <div className="muted" style={{ fontSize: 11.5 }}>
-                      更新于 {new Date(p.updated_at).toLocaleDateString()}
-                    </div>
+                    <span className="skeleton-bar" style={{ width: `${55 + (idx % 3) * 14}%` }} />
                   </td>
                   <td>
-                    {p.model_code ? (
-                      <span className="mono-chip">{p.model_code}</span>
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
+                    <span className="skeleton-bar" style={{ width: 92 }} />
                   </td>
                   <td>
-                    <span className="mono-chip">v{p.latest_version_number}</span>
+                    <span className="skeleton-bar" style={{ width: 32 }} />
                   </td>
                   <td>
-                    <span className="status-dot-label">
-                      <span
-                        className={`dot ${
-                          p.latest_status === "published" ? "dot-green" : "dot-amber"
-                        }`}
-                      />
-                      {p.latest_status === "published" ? "已发布" : "草稿"}
-                    </span>
+                    <span className="skeleton-bar" style={{ width: 52 }} />
                   </td>
-                  <td
-                    style={{ textAlign: "right", paddingRight: 18 }}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="row-flex" style={{ justifyContent: "flex-end", gap: 6 }}>
-                      {p.latest_status === "draft" && p.latest_version_id && (
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-primary"
-                          disabled={publishMutation.isPending}
-                          onClick={() =>
-                            publishMutation.mutate({ pid: p.product_id, vid: p.latest_version_id! })
-                          }
-                        >
-                          <CheckCircle2 size={13} /> 发布
-                        </button>
-                      )}
-                      <label className="btn btn-sm" style={{ cursor: "pointer" }}>
-                        <ImagePlus size={13} /> 传图
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp,image/gif"
-                          style={{ display: "none" }}
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) uploadImgMutation.mutate({ pid: p.product_id, file: f });
-                            e.currentTarget.value = "";
-                          }}
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-ghost"
-                        onClick={() => {
-                          setSelectedProductId(p.product_id);
-                          setAudience("internal");
-                        }}
-                      >
-                        详情 <ChevronRight size={13} />
-                      </button>
-                    </div>
+                  <td>
+                    <span className="skeleton-bar" style={{ width: 72 }} />
+                  </td>
+                  <td style={{ textAlign: "right", paddingRight: 20 }}>
+                    <span className="skeleton-bar" style={{ width: 80 }} />
                   </td>
                 </tr>
-              );
-            })}
+              ))}
+            {!isLoading &&
+              filteredProducts.map((p) => {
+                const imgs = p.images || [];
+                const isSelected = selectedProductId === p.product_id;
+                return (
+                  <tr
+                    key={p.product_id}
+                    className={`clickable-row ${isSelected ? "selected-row" : ""}`}
+                    onClick={() => {
+                      setSelectedProductId(p.product_id);
+                      setAudience("internal");
+                    }}
+                  >
+                    <td style={{ paddingLeft: 20 }} onClick={(e) => e.stopPropagation()}>
+                      <div className="row-flex" style={{ gap: 4 }}>
+                        {imgs.length > 0 ? (
+                          <AuthImage
+                            src={imgs[0].url}
+                            alt={imgs[0].caption || p.display_name}
+                            title="点击查看大图"
+                            onClick={() => setPreviewImg(imgs[0])}
+                            style={{
+                              width: 36,
+                              height: 36,
+                              objectFit: "contain",
+                              background: "rgba(255, 255, 255, 0.94)",
+                              border: "1px solid var(--border)",
+                              borderRadius: 5,
+                              cursor: "pointer",
+                            }}
+                          />
+                        ) : (
+                          <div
+                            style={{
+                              width: 36,
+                              height: 36,
+                              borderRadius: 5,
+                              border: "1px dashed var(--border-strong)",
+                              background: "var(--surface-2)",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              color: "var(--placeholder)",
+                              fontSize: 10,
+                            }}
+                          >
+                            无图
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                    <td style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <span style={{ fontWeight: 550, color: "var(--text)" }} title={p.display_name}>
+                        {p.display_name}
+                      </span>
+                    </td>
+                    <td style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {p.model_code ? (
+                        <span className="mono-chip">{p.model_code}</span>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                    <td>
+                      <span className="mono-chip">v{p.latest_version_number}</span>
+                    </td>
+                    <td>
+                      <span className="status-dot-label">
+                        <span
+                          className={`dot ${
+                            p.latest_status === "published" ? "dot-green" : "dot-amber"
+                          }`}
+                        />
+                        {p.latest_status === "published" ? "已发布" : "草稿"}
+                      </span>
+                    </td>
+                    <td className="muted">{new Date(p.updated_at).toLocaleDateString()}</td>
+                    <td
+                      style={{ textAlign: "right", paddingRight: 20 }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="row-flex" style={{ justifyContent: "flex-end", gap: 4 }}>
+                        {p.latest_status === "draft" && p.latest_version_id && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            disabled={publishMutation.isPending}
+                            onClick={() =>
+                              publishMutation.mutate({ pid: p.product_id, vid: p.latest_version_id! })
+                            }
+                          >
+                            <CheckCircle2 size={12} /> 发布
+                          </button>
+                        )}
+                        <label className="btn btn-sm btn-ghost" style={{ cursor: "pointer" }}>
+                          <ImagePlus size={12} /> 传图
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            style={{ display: "none" }}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) uploadImgMutation.mutate({ pid: p.product_id, file: f });
+                              e.currentTarget.value = "";
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          onClick={() => {
+                            setSelectedProductId(p.product_id);
+                            setAudience("internal");
+                          }}
+                        >
+                          详情 <ChevronRight size={12} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             {!isLoading && filteredProducts.length === 0 && (
               <tr>
-                <td colSpan={6} className="muted" style={{ padding: 28, textAlign: "center" }}>
+                <td colSpan={7} className="muted" style={{ padding: 32, textAlign: "center" }}>
                   没有匹配的产品记录。
                 </td>
               </tr>
