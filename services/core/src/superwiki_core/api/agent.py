@@ -19,6 +19,7 @@ from superwiki_core.application.retrieval import (
 )
 from superwiki_core.application.workflows import run_preset_workflow
 from superwiki_core.infrastructure.db.session import get_db_session
+from superwiki_core.infrastructure.providers.selector import get_embedding_selection
 
 router = APIRouter(prefix="/api/v1/agent", tags=["Agent"])
 
@@ -131,6 +132,7 @@ async def search_products_endpoint(
         query=payload.query,
         strategy=payload.strategy,
         top_k=payload.top_k,
+        embedding_provider=get_embedding_selection().provider,
     )
 
 
@@ -173,6 +175,7 @@ async def run_workflow_endpoint(
         workflow_key=workflow_key,
         query=payload.query,
         top_k=payload.top_k,
+        embedding_provider=get_embedding_selection().provider,
     )
     await session.commit()
     return res

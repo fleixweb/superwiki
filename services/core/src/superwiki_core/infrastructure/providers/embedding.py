@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import gc
 import hashlib
 import math
-from typing import Protocol
+import os
+import time
+from collections.abc import Callable
+from typing import Any, Protocol
 
 import httpx
 
@@ -81,3 +85,84 @@ class OpenAICompatibleEmbeddingProvider:
             data = resp.json()["data"]
             data.sort(key=lambda item: item["index"])
             return [item["embedding"] for item in data]
+
+
+class IdleReleasingLocalOnnxEmbeddingProvider:
+    """Lazy-loaded local quantized ONNX embedding provider for low-spec desktop machines.
+
+    - Uses lightweight multilingual INT8 ONNX model (default: intfloat/multilingual-e5-small, 384d, MIT)
+      via optional Apache-2.0 `fastembed` runtime.
+    - Supports configurable HuggingFace mirror endpoint (e.g. hf-mirror) for reliable download.
+    - Automatically unloads model weights from RAM after `idle_ttl_seconds` of inactivity.
+    """
+
+    def __init__(
+        self,
+        *,
+        model_name: str = "intfloat/multilingual-e5-small",
+        dimensions: int = 384,
+        cache_dir: str | None = None,
+        hf_endpoint: str | None = None,
+        idle_ttl_seconds: float = 180.0,
+        loader: Callable[[], Any] | None = None,
+    ) -> None:
+        self._model_name = model_name
+        self._dimensions = dimensions
+        self._cache_dir = cache_dir
+        self._hf_endpoint = hf_endpoint
+        self._idle_ttl_seconds = idle_ttl_seconds
+        self._custom_loader = loader
+        self._model: Any | None = None
+        self._last_used_monotonic: float = 0.0
+
+    @property
+    def dimensions(self) -> int:
+        return self._dimensions
+
+    @property
+    def is_loaded(self) -> bool:
+        return self._model is not None
+
+    def _ensure_loaded(self) -> Any:
+        if self._model is None:
+            if self._custom_loader is not None:
+                self._model = self._custom_loader()
+            else:
+                if self._hf_endpoint:
+                    os.environ.setdefault("HF_ENDPOINT", self._hf_endpoint)
+                try:
+                    from fastembed import TextEmbedding  # type: ignore[import-not-found]
+                except ImportError as exc:
+                    raise RuntimeError(
+                        "Local ONNX embedding requires optional dependency 'fastembed' (Apache-2.0)."
+                    ) from exc
+                self._model = TextEmbedding(
+                    model_name=self._model_name,
+                    cache_dir=self._cache_dir,
+                )
+        self._last_used_monotonic = time.monotonic()
+        return self._model
+
+    def release_if_idle(self, now: float | None = None) -> bool:
+        """Unload model from memory if idle longer than `idle_ttl_seconds`."""
+        if self._model is None:
+            return False
+        ts = now if now is not None else time.monotonic()
+        if ts - self._last_used_monotonic >= self._idle_ttl_seconds:
+            self._model = None
+            gc.collect()
+            return True
+        return False
+
+    def unload(self) -> None:
+        if self._model is not None:
+            self._model = None
+            gc.collect()
+
+    async def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        model = self._ensure_loaded()
+        self._last_used_monotonic = time.monotonic()
+        raw_vecs = list(model.embed(texts))
+        return [[float(x) for x in vec] for vec in raw_vecs]

@@ -6,6 +6,7 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 
 from superwiki_core.application.auth import ActorContext
+from superwiki_core.application.fields import list_latest_field_definitions
 from superwiki_core.application.importing import push_external_import_candidates
 from superwiki_core.application.products import get_published_product_detail
 from superwiki_core.application.proposals import create_change_proposal
@@ -16,6 +17,7 @@ from superwiki_core.application.retrieval import (
 )
 from superwiki_core.application.workflows import run_preset_workflow
 from superwiki_core.infrastructure.db.session import async_session_factory
+from superwiki_core.infrastructure.providers.selector import get_embedding_selection
 
 mcp = MCPServer("SuperWiki")
 
@@ -28,10 +30,35 @@ def _default_local_agent_actor() -> ActorContext:
 
 
 @mcp.tool()
+async def list_fields(include_deprecated: bool = False) -> list[dict[str, Any]]:
+    """List active built-in and custom foreign-trade field definitions so AI agents can map extracted product specs accurately."""
+    async with async_session_factory() as session:
+        rows = await list_latest_field_definitions(session, include_deprecated=include_deprecated)
+        return [
+            {
+                "field_key": r.field_key,
+                "group_key": r.group_key,
+                "value_type": r.value_type,
+                "label_i18n": r.label_i18n,
+                "standard_unit": r.standard_unit,
+                "options": r.options_jsonb,
+                "is_builtin": bool((r.capabilities_jsonb or {}).get("is_builtin", True)),
+            }
+            for r in rows
+        ]
+
+
+@mcp.tool()
 async def search_products(query: str, strategy: str = "hybrid_default", top_k: int = 10) -> dict[str, Any]:
     """Search published SuperWiki products using unified hybrid retrieval."""
     async with async_session_factory() as session:
-        return await unified_search(session, query=query, strategy=strategy, top_k=top_k)
+        return await unified_search(
+            session,
+            query=query,
+            strategy=strategy,
+            top_k=top_k,
+            embedding_provider=get_embedding_selection().provider,
+        )
 
 
 @mcp.tool()
@@ -74,6 +101,7 @@ async def run_workflow(workflow_key: str, query: str, top_k: int = 5) -> dict[st
             workflow_key=workflow_key,
             query=query,
             top_k=top_k,
+            embedding_provider=get_embedding_selection().provider,
         )
         await session.commit()
         return res

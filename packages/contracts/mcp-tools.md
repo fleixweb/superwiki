@@ -18,6 +18,7 @@
 
 | Tool 名称 | 用途 | 关键入参 | 关键出参 |
 | --- | --- | --- | --- |
+| `list_fields` | 获取当前实例全部内置外贸字段与自定义字段目录，供 AI 终端精确映射抽取结果 | `include_deprecated?` | 字段列表（`field_key`、分组、类型、中英文标签、标准单位、枚举选项） |
 | `search_products` | 执行字段 + 全文 + 语义混合检索 | `query`, `language?`, `strategy?`, `filters?`, `top_k?` | 统一 `UnifiedSearchResponse`（含产品版本、命中字段/知识块、单位换算说明、`is_published: true`） |
 | `get_product` | 获取已发布产品的完整字段、图片引用与知识块 | `product_id`, `version_id?` | 产品详情、字段定义快照摘要、图片元数据、知识块（不含导入原始资料） |
 | `compare_products` | 跨产品字段与参数表比较 | `product_ids[]`, `field_keys[]?`, `display_units?` | 比较矩阵（显式区分 `same` / `different` / `missing` / `incomparable` / `unit_converted`） |

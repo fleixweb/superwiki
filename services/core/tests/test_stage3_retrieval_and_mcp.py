@@ -6,7 +6,13 @@ import pytest
 
 from superwiki_core.api.mcp_server import mcp
 from superwiki_core.application.indexing import tokenize_for_fts
-from superwiki_core.infrastructure.providers.embedding import DeterministicHashEmbeddingProvider
+from superwiki_core.config import Settings
+from superwiki_core.infrastructure.providers.embedding import (
+    DeterministicHashEmbeddingProvider,
+    IdleReleasingLocalOnnxEmbeddingProvider,
+    OpenAICompatibleEmbeddingProvider,
+)
+from superwiki_core.infrastructure.providers.selector import resolve_embedding_selection
 
 
 def test_jieba_fts_tokenization_preserves_model_code() -> None:
@@ -33,6 +39,7 @@ async def test_mcp_server_registers_contract_tools_without_self_publish() -> Non
     tools = await mcp.list_tools()
     tool_names = {t.name for t in tools}
     expected = {
+        "list_fields",
         "search_products",
         "get_product",
         "compare_products",
@@ -45,3 +52,75 @@ async def test_mcp_server_registers_contract_tools_without_self_publish() -> Non
     # Must never expose direct publish or outbound email tools to agents
     assert "publish_product_version" not in tool_names
     assert "send_sales_email" not in tool_names
+
+
+@pytest.mark.asyncio
+async def test_idle_releasing_local_onnx_provider_lifecycle() -> None:
+    class _FakeOnnxModel:
+        def embed(self, texts: list[str]) -> list[list[float]]:
+            return [[0.5, 0.5, 0.5, 0.5] for _ in texts]
+
+    load_count = 0
+
+    def _loader() -> _FakeOnnxModel:
+        nonlocal load_count
+        load_count += 1
+        return _FakeOnnxModel()
+
+    provider = IdleReleasingLocalOnnxEmbeddingProvider(
+        dimensions=4,
+        idle_ttl_seconds=180.0,
+        loader=_loader,
+    )
+    assert provider.is_loaded is False
+
+    vecs = await provider.embed_texts(["304 stainless steel pump"])
+    assert len(vecs) == 1 and len(vecs[0]) == 4
+    assert provider.is_loaded is True
+    assert load_count == 1
+
+    # Not idle yet -> stays loaded
+    assert provider.release_if_idle(now=provider._last_used_monotonic + 30.0) is False
+    assert provider.is_loaded is True
+
+    # Exceeds idle TTL -> unloaded to free RAM on low-spec office PCs
+    assert provider.release_if_idle(now=provider._last_used_monotonic + 200.0) is True
+    assert provider.is_loaded is False
+
+
+def test_embedding_dual_safeguard_selector() -> None:
+    # Default zero-config: none (structured + jieba FTS + model substring)
+    sel_default = resolve_embedding_selection(Settings(embedding_mode="auto"))
+    assert sel_default.provider is None
+    assert sel_default.provider_name == "none"
+
+    # Local ONNX fallback enabled when no cloud key configured
+    sel_local = resolve_embedding_selection(
+        Settings(embedding_mode="auto", local_embedding_enabled=True)
+    )
+    assert isinstance(sel_local.provider, IdleReleasingLocalOnnxEmbeddingProvider)
+    assert sel_local.provider_name == "local_onnx"
+
+    # Cloud OpenAI-compatible takes precedence in auto mode when configured
+    sel_cloud = resolve_embedding_selection(
+        Settings(
+            embedding_mode="auto",
+            local_embedding_enabled=True,
+            embedding_api_base="https://api.example.com/v1",
+            embedding_api_key="sk-test",
+            embedding_model="BAAI/bge-m3",
+            embedding_dimensions=1024,
+        )
+    )
+    assert isinstance(sel_cloud.provider, OpenAICompatibleEmbeddingProvider)
+    assert sel_cloud.provider_name == "openai_compatible"
+
+    # Explicit local_onnx mode forces offline even if cloud keys exist
+    sel_forced_local = resolve_embedding_selection(
+        Settings(
+            embedding_mode="local_onnx",
+            embedding_api_base="https://api.example.com/v1",
+            embedding_api_key="sk-test",
+        )
+    )
+    assert isinstance(sel_forced_local.provider, IdleReleasingLocalOnnxEmbeddingProvider)

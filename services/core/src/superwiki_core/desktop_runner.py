@@ -13,6 +13,7 @@ from alembic.config import Config
 from superwiki_core.application.importing import process_next_import_task
 from superwiki_core.config import settings
 from superwiki_core.infrastructure.db.session import async_session_factory
+from superwiki_core.infrastructure.providers.selector import release_idle_local_embedding
 from superwiki_core.infrastructure.storage import LocalFileStorage
 from superwiki_core.seed.loader import seed_default_fields
 
@@ -54,6 +55,7 @@ async def _local_worker_loop(stop_event: asyncio.Event, poll_interval: float = 1
                 continue
         except Exception:
             logger.exception("Desktop local worker tick failed.")
+        release_idle_local_embedding()
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop_event.wait(), timeout=poll_interval)
 

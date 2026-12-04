@@ -22,6 +22,10 @@ from superwiki_core.application.importing import (
     review_import_candidate,
     submit_file_import_job,
 )
+from superwiki_core.application.indexing import (
+    ensure_active_embedding_profile,
+    rebuild_all_published_indexes,
+)
 from superwiki_core.application.products import (
     create_product_draft,
     publish_product_version,
@@ -35,6 +39,7 @@ from superwiki_core.infrastructure.db.models.governance import AuditLog, ChangeP
 from superwiki_core.infrastructure.db.models.importing import AsyncTask, ImportCandidate, ImportJob
 from superwiki_core.infrastructure.db.models.product import Product, ProductVersion
 from superwiki_core.infrastructure.db.session import get_db_session
+from superwiki_core.infrastructure.providers.selector import get_embedding_selection
 from superwiki_core.infrastructure.storage import LocalFileStorage
 
 router = APIRouter(prefix="/api/v1/admin", tags=["Admin"])
@@ -541,6 +546,7 @@ async def admin_search(
         query=payload.query,
         strategy=payload.strategy,
         top_k=payload.top_k,
+        embedding_provider=get_embedding_selection().provider,
     )
 
 
@@ -557,6 +563,35 @@ async def admin_run_workflow(
         workflow_key=workflow_key,
         query=payload.query,
         top_k=payload.top_k,
+        embedding_provider=get_embedding_selection().provider,
     )
     await session.commit()
     return res
+
+
+@router.post("/indexes/rebuild")
+async def rebuild_indexes(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    _actor: Annotated[ActorContext, Depends(require_admin_actor)],
+) -> dict[str, Any]:
+    sel = get_embedding_selection()
+    profile = None
+    if sel.provider is not None and sel.profile_key and sel.model_name and sel.dimensions:
+        profile = await ensure_active_embedding_profile(
+            session,
+            profile_key=sel.profile_key,
+            provider=sel.provider_name,
+            model_name=sel.model_name,
+            dimensions=sel.dimensions,
+        )
+    count = await rebuild_all_published_indexes(
+        session,
+        embedding_provider=sel.provider,
+        embedding_profile=profile,
+    )
+    await session.commit()
+    return {
+        "rebuilt_products": count,
+        "embedding_provider": sel.provider_name,
+        "embedding_model": sel.model_name,
+    }

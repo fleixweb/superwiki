@@ -18,5 +18,21 @@ class Settings(BaseSettings):
     local_admin_token: str | None = None
     sql_echo: bool = False
 
+    # Embedding dual safeguard:
+    # 1) cloud OpenAI-compatible API (optional, high precision, vendor-neutral)
+    # 2) local quantized ONNX (offline, zero cost, idle auto-release for low-spec PCs)
+    # 3) none -> structured + jieba full-text + model substring only
+    embedding_mode: Literal["auto", "cloud", "local_onnx", "none"] = "auto"
+    embedding_api_base: str | None = None
+    embedding_api_key: str | None = None
+    embedding_model: str = "BAAI/bge-m3"
+    embedding_dimensions: int = 1024
+    local_embedding_enabled: bool = False
+    local_embedding_model: str = "intfloat/multilingual-e5-small"
+    local_embedding_dimensions: int = 384
+    local_embedding_cache_dir: str | None = None
+    local_embedding_hf_endpoint: str | None = None
+    local_embedding_idle_ttl_seconds: float = 180.0
+
 
 settings = Settings()
