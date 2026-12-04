@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 import uuid
 from collections import defaultdict
@@ -26,6 +27,7 @@ from superwiki_core.infrastructure.db.models.product import (
 from superwiki_core.infrastructure.db.models.retrieval import EmbeddingProfile, KnowledgeEmbedding
 from superwiki_core.infrastructure.providers.embedding import EmbeddingProvider
 
+logger = logging.getLogger("superwiki.retrieval")
 RRF_K = 60.0
 MIN_VECTOR_SIMILARITY = 0.20
 _TS_CLEAN_RE = re.compile(r"[^\w\u4e00-\u9fff]+")
@@ -262,24 +264,28 @@ async def unified_search(
             and (embedding_profile_key is None or active_profile.profile_key == embedding_profile_key)
         )
         if profile_compatible and active_profile is not None:
-            q_vec = (await embedding_provider.embed_texts([query]))[0]
-            dist_expr = KnowledgeEmbedding.embedding.cosine_distance(q_vec)
-            vec_filters = [
-                KnowledgeEmbedding.profile_id == active_profile.id,
-                KnowledgeBlock.ai_enabled.is_(True),
-            ]
-            if audience == "external":
-                vec_filters.append(KnowledgeBlock.block_type != "internal_only")
-            vec_stmt = _apply_scope(
-                select(ProductVersion, KnowledgeBlock, dist_expr.label("dist"))
-                .join(Product, Product.current_published_version_id == ProductVersion.id)
-                .join(KnowledgeEmbedding, KnowledgeEmbedding.product_version_id == ProductVersion.id)
-                .join(KnowledgeBlock, KnowledgeBlock.id == KnowledgeEmbedding.knowledge_block_id)
-                .where(*vec_filters)
-                .order_by(dist_expr.asc())
-                .limit(top_k * 3)
-            )
-            vec_rows = (await session.execute(vec_stmt)).all()
+            try:
+                q_vec = (await embedding_provider.embed_texts([query]))[0]
+                dist_expr = KnowledgeEmbedding.embedding.cosine_distance(q_vec)
+                vec_filters = [
+                    KnowledgeEmbedding.profile_id == active_profile.id,
+                    KnowledgeBlock.ai_enabled.is_(True),
+                ]
+                if audience == "external":
+                    vec_filters.append(KnowledgeBlock.block_type != "internal_only")
+                vec_stmt = _apply_scope(
+                    select(ProductVersion, KnowledgeBlock, dist_expr.label("dist"))
+                    .join(Product, Product.current_published_version_id == ProductVersion.id)
+                    .join(KnowledgeEmbedding, KnowledgeEmbedding.product_version_id == ProductVersion.id)
+                    .join(KnowledgeBlock, KnowledgeBlock.id == KnowledgeEmbedding.knowledge_block_id)
+                    .where(*vec_filters)
+                    .order_by(dist_expr.asc())
+                    .limit(top_k * 3)
+                )
+                vec_rows = (await session.execute(vec_stmt)).all()
+            except Exception:
+                logger.warning("Vector search failed; degrading gracefully to keyword results.", exc_info=True)
+                vec_rows = []
             seen_vec_prods: set[uuid.UUID] = set()
             rank_idx = 0
             for ver, blk, dist in vec_rows:

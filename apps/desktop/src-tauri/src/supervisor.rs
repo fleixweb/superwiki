@@ -2,9 +2,11 @@ use rand::RngCore;
 use serde::Serialize;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::net::TcpListener;
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LocalRuntimeInfo {
@@ -47,6 +49,21 @@ fn exe_path(dir: &Path, name: &str) -> PathBuf {
     {
         dir.join(name)
     }
+}
+
+fn wait_for_tcp_ready(port: u16, child: &mut Child, timeout_secs: u64) -> bool {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let deadline = Instant::now() + Duration::from_secs(timeout_secs);
+    while Instant::now() < deadline {
+        if let Ok(Some(_)) = child.try_wait() {
+            return false;
+        }
+        if TcpStream::connect_timeout(&addr, Duration::from_millis(250)).is_ok() {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(200));
+    }
+    false
 }
 
 fn configure_portable_pg(pg_data_dir: &Path, port: u16) -> std::io::Result<()> {
@@ -162,9 +179,13 @@ impl ProcessSupervisor {
                 .stderr(Stdio::null())
                 .spawn()
             {
-                Ok(child) => {
+                Ok(mut child) => {
+                    if wait_for_tcp_ready(api_port, &mut child, 15) {
+                        managed_api_started = true;
+                    } else {
+                        notes.push("Local Python API did not become ready within 15s".to_string());
+                    }
                     api_child = Some(child);
-                    managed_api_started = true;
                 }
                 Err(err) => notes.push(format!("failed to spawn python core: {err}")),
             }

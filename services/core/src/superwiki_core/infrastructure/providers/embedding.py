@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import gc
 import hashlib
 import math
@@ -162,7 +163,11 @@ class IdleReleasingLocalOnnxEmbeddingProvider:
     async def embed_texts(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
-        model = self._ensure_loaded()
-        self._last_used_monotonic = time.monotonic()
-        raw_vecs = list(model.embed(texts))
-        return [[float(x) for x in vec] for vec in raw_vecs]
+
+        def _run_embed() -> list[list[float]]:
+            model = self._ensure_loaded()
+            self._last_used_monotonic = time.monotonic()
+            raw_vecs = list(model.embed(texts))
+            return [[float(x) for x in vec] for vec in raw_vecs]
+
+        return await asyncio.to_thread(_run_embed)

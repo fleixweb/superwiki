@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -222,6 +223,8 @@ def update_embedding_settings(
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {key: getattr(target_cfg, key) for key in _EMBEDDING_PERSIST_KEYS}
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    if os.name == "posix":
+        path.chmod(0o600)
 
     if cfg is None:
         reset_embedding_selection_cache()

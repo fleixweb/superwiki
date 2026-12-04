@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import statistics
 import uuid
 from dataclasses import asdict
@@ -334,11 +335,11 @@ async def process_next_import_task(
         raw_bytes = storage.read_bytes(job.source_storage_key)
 
         if job.source_type == "csv":
-            parsed = parse_csv_bytes(raw_bytes, job.source_label)
+            parsed = await asyncio.to_thread(parse_csv_bytes, raw_bytes, job.source_label)
         elif job.source_type == "xlsx":
-            parsed = parse_xlsx_bytes(raw_bytes)
+            parsed = await asyncio.to_thread(parse_xlsx_bytes, raw_bytes)
         elif job.source_type == "pdf":
-            parsed = parse_pdf_bytes(raw_bytes, job.source_label)
+            parsed = await asyncio.to_thread(parse_pdf_bytes, raw_bytes, job.source_label)
         else:
             raise ValueError(f"Unsupported file import source_type: {job.source_type}")
 
@@ -616,3 +617,36 @@ async def delete_import_source_material(
         metadata={"force": force},
     )
     return job
+
+
+async def purge_expired_import_sources(
+    session: AsyncSession,
+    *,
+    storage: LocalFileStorage,
+) -> int:
+    """Purge raw import source files whose 30-day retention window has expired (completed jobs only)."""
+    now = utcnow()
+    expired_jobs = list(
+        (
+            await session.scalars(
+                select(ImportJob).where(
+                    ImportJob.source_storage_key.is_not(None),
+                    ImportJob.retention_until.is_not(None),
+                    ImportJob.retention_until < now,
+                    ImportJob.status.in_(
+                        [ImportJobStatus.PUBLISHED.value, ImportJobStatus.DELETED.value]
+                    ),
+                )
+            )
+        ).all()
+    )
+    purged = 0
+    for job in expired_jobs:
+        if job.source_storage_key:
+            storage.delete(job.source_storage_key)
+            job.source_storage_key = None
+            job.status = ImportJobStatus.DELETED.value
+            purged += 1
+    if purged:
+        await session.flush()
+    return purged

@@ -4,13 +4,17 @@ import argparse
 import asyncio
 import contextlib
 import logging
+import time
 from pathlib import Path
 
 import uvicorn
 from alembic import command
 from alembic.config import Config
 
-from superwiki_core.application.importing import process_next_import_task
+from superwiki_core.application.importing import (
+    process_next_import_task,
+    purge_expired_import_sources,
+)
 from superwiki_core.config import settings
 from superwiki_core.infrastructure.db.session import async_session_factory
 from superwiki_core.infrastructure.providers.selector import release_idle_local_embedding
@@ -42,6 +46,7 @@ async def _bootstrap_seed() -> None:
 
 async def _local_worker_loop(stop_event: asyncio.Event, poll_interval: float = 1.5) -> None:
     storage = LocalFileStorage()
+    last_purge_monotonic = 0.0
     while not stop_event.is_set():
         try:
             async with async_session_factory() as session:
@@ -50,6 +55,12 @@ async def _local_worker_loop(stop_event: asyncio.Event, poll_interval: float = 1
                     worker_id="desktop-local-worker",
                     storage=storage,
                 )
+                now_mono = time.monotonic()
+                if now_mono - last_purge_monotonic >= 3600.0:
+                    purged = await purge_expired_import_sources(session, storage=storage)
+                    last_purge_monotonic = now_mono
+                    if purged:
+                        logger.info("Purged %d expired import source files.", purged)
                 await session.commit()
             if task is not None:
                 continue

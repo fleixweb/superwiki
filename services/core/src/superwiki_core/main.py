@@ -1,16 +1,20 @@
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from superwiki_core.api.admin import router as admin_router
 from superwiki_core.api.agent import router as agent_router
 from superwiki_core.api.assets import router as assets_router
 from superwiki_core.application.auth import AuthError
 from superwiki_core.application.errors import DomainServiceError
+from superwiki_core.infrastructure.db.session import get_db_session
 
 app = FastAPI(
     title="SuperWiki Core API",
@@ -64,3 +68,18 @@ app.include_router(assets_router)
 @app.get("/healthz")
 async def healthz() -> dict[str, str]:
     return {"status": "ok", "service": "superwiki-core", "version": "0.1.0"}
+
+
+@app.get("/readyz")
+async def readyz(session: Annotated[AsyncSession, Depends(get_db_session)]) -> JSONResponse:
+    try:
+        await session.execute(text("SELECT 1"))
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready", "db": "unreachable", "detail": str(exc)},
+        )
+    return JSONResponse(
+        status_code=200,
+        content={"status": "ready", "db": "connected", "service": "superwiki-core", "version": "0.1.0"},
+    )
