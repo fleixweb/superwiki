@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import uuid
 from collections import defaultdict
 from typing import Any
@@ -23,6 +24,21 @@ from superwiki_core.infrastructure.db.models.retrieval import EmbeddingProfile, 
 from superwiki_core.infrastructure.providers.embedding import EmbeddingProvider
 
 RRF_K = 60.0
+_TS_CLEAN_RE = re.compile(r"[^\w\u4e00-\u9fff]+")
+_CODE_TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{2,}")
+
+
+def _build_or_tsquery_expr(query: str) -> str:
+    tokens = tokenize_for_fts(query)
+    seen: set[str] = set()
+    cleaned: list[str] = []
+    for raw in tokens.split():
+        tok = _TS_CLEAN_RE.sub("", raw).lower()
+        if not tok or tok in seen:
+            continue
+        seen.add(tok)
+        cleaned.append(tok)
+    return " | ".join(cleaned)
 
 
 def _to_normalized(fv: ProductFieldValue) -> NormalizedFieldValue:
@@ -73,11 +89,11 @@ async def unified_search(
             stmt = stmt.where(Product.id.in_(allowed_product_ids))
         return stmt
 
-    # 1. Full-text search via jieba tokenization + PG simple tsvector
+    # 1. Full-text search via jieba tokenization + PG simple tsvector (OR recall + ts_rank_cd ranking)
     if strategy in ("hybrid_default", "keyword_only"):
-        tokens = tokenize_for_fts(query)
-        if tokens:
-            ts_query = func.plainto_tsquery("simple", tokens)
+        or_expr = _build_or_tsquery_expr(query)
+        if or_expr:
+            ts_query = func.to_tsquery("simple", or_expr)
             rank_expr = func.ts_rank_cd(KnowledgeBlock.search_tsv, ts_query)
             fts_stmt = _apply_scope(
                 select(ProductVersion, KnowledgeBlock, rank_expr.label("fts_rank"))
@@ -111,17 +127,21 @@ async def unified_search(
                     rrf_scores[ver.product_id] += 1.0 / (RRF_K + rank_idx)
 
         # 2. SKU / model_code / display_name substring match (accelerated by pg_trgm)
-        pattern = f"%{query.strip()}%"
-        if query.strip():
+        raw_q = query.strip()
+        if raw_q:
+            patterns = [f"%{raw_q}%"]
+            for code_tok in _CODE_TOKEN_RE.findall(raw_q):
+                pat = f"%{code_tok}%"
+                if pat not in patterns:
+                    patterns.append(pat)
+            trgm_conditions = []
+            for pat in patterns:
+                trgm_conditions.append(ProductVersion.model_code.ilike(pat))
+                trgm_conditions.append(ProductVersion.display_name.ilike(pat))
             trgm_stmt = _apply_scope(
                 select(ProductVersion)
                 .join(Product, Product.current_published_version_id == ProductVersion.id)
-                .where(
-                    or_(
-                        ProductVersion.model_code.ilike(pattern),
-                        ProductVersion.display_name.ilike(pattern),
-                    )
-                )
+                .where(or_(*trgm_conditions))
                 .limit(top_k * 2)
             )
             trgm_rows = list((await session.scalars(trgm_stmt)).all())

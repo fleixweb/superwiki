@@ -295,6 +295,30 @@ async def publish_product_version(
     product.current_published_version_id = version.id
     await session.flush()
 
+    # Automatically keep derived search blocks & embeddings in sync on publish
+    from superwiki_core.application.indexing import (
+        ensure_active_embedding_profile,
+        rebuild_product_version_index,
+    )
+    from superwiki_core.infrastructure.providers.selector import get_embedding_selection
+
+    sel = get_embedding_selection()
+    profile = None
+    if sel.provider is not None and sel.profile_key and sel.model_name and sel.dimensions:
+        profile = await ensure_active_embedding_profile(
+            session,
+            profile_key=sel.profile_key,
+            provider=sel.provider_name,
+            model_name=sel.model_name,
+            dimensions=sel.dimensions,
+        )
+    await rebuild_product_version_index(
+        session,
+        product_version_id=version.id,
+        embedding_provider=sel.provider,
+        embedding_profile=profile,
+    )
+
     await record_audit(
         session,
         actor_type=actor.actor_type,
