@@ -45,6 +45,7 @@ async def run_preset_workflow(
     embedding_provider: EmbeddingProvider | None = None,
     embedding_profile_key: str | None = None,
     top_k: int = 5,
+    filters: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Execute a v0.1 preset RAG workflow grounded strictly in published product knowledge."""
     spec = PRESET_WORKFLOWS.get(workflow_key)
@@ -63,11 +64,13 @@ async def run_preset_workflow(
         allowed_product_ids=allowed_product_ids,
         embedding_provider=embedding_provider,
         embedding_profile_key=embedding_profile_key,
+        filters=filters,
     )
     hits = search_res["items"]
 
     citations: list[dict[str, Any]] = []
     evidence_lines: list[str] = []
+    evidence_gaps: list[dict[str, Any]] = []
     for hit in hits:
         citations.append(
             {
@@ -75,7 +78,14 @@ async def run_preset_workflow(
                 "product_version_id": hit["product_version_id"],
                 "product_name": hit["display_name"],
                 "model_code": hit["model_code"],
+                "version_number": hit["version_number"],
+                "matched_fields": hit["matched_fields"],
             }
+        )
+        evidence_gaps.extend(
+            {"product_id": hit["product_id"], "product_version_id": hit["product_version_id"],
+             "version_number": hit["version_number"], **gap}
+            for gap in hit.get("evidence_gaps", [])
         )
         snippet = hit["matched_blocks"][0]["snippet"] if hit["matched_blocks"] else hit["display_name"]
         evidence_lines.append(f"- {hit['display_name']} ({hit['model_code'] or 'N/A'}): {snippet}")
@@ -86,6 +96,7 @@ async def run_preset_workflow(
             "请补充产品型号或转人工确认。"
         )
         answer_type = "refusal"
+        evidence_gaps.append({"reason": "No matching published product evidence."})
     else:
         header = f"[{spec['name']}] 基于已发布产品知识生成"
         if spec["is_draft"]:
@@ -112,4 +123,5 @@ async def run_preset_workflow(
         "answer_type": answer_type,
         "content": output_text,
         "citations": citations,
+        "evidence_gaps": evidence_gaps,
     }

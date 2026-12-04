@@ -39,9 +39,10 @@ class ImportCandidatePushPayload(BaseModel):
 
 
 class SearchPayload(BaseModel):
-    query: str
+    query: str = ""
     strategy: str = "hybrid_default"
     top_k: int = Field(default=10, ge=1, le=50)
+    filters: list[dict[str, Any]] | None = None
 
 
 class ComparePayload(BaseModel):
@@ -57,6 +58,7 @@ class MatchPayload(BaseModel):
 class WorkflowRunPayload(BaseModel):
     query: str
     top_k: int = Field(default=5, ge=1, le=20)
+    filters: list[dict[str, Any]] | None = None
 
 
 def _require_read_scope(actor: ActorContext) -> set[uuid.UUID] | None:
@@ -158,6 +160,7 @@ async def search_products_endpoint(
         session,
         query=payload.query,
         strategy=payload.strategy,
+        filters=payload.filters,
         top_k=payload.top_k,
         allowed_product_ids=allowed_ids,
         embedding_provider=sel.provider,
@@ -210,6 +213,7 @@ async def run_workflow_endpoint(
         actor=actor,
         workflow_key=workflow_key,
         query=payload.query,
+        filters=payload.filters,
         allowed_product_ids=allowed_ids,
         top_k=payload.top_k,
         embedding_provider=sel.provider,

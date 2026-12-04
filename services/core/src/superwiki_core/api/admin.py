@@ -745,14 +745,16 @@ async def stream_task_events(
 
 
 class AdminSearchPayload(BaseModel):
-    query: str
+    query: str = ""
     strategy: str = "hybrid_default"
     top_k: int = Field(default=10, ge=1, le=50)
+    filters: list[dict[str, Any]] | None = None
 
 
 class AdminWorkflowPayload(BaseModel):
     query: str
     top_k: int = Field(default=5, ge=1, le=20)
+    filters: list[dict[str, Any]] | None = None
 
 
 @router.post("/search")
@@ -766,6 +768,7 @@ async def admin_search(
         session,
         query=payload.query,
         strategy=payload.strategy,
+        filters=payload.filters,
         top_k=payload.top_k,
         embedding_provider=sel.provider,
         embedding_profile_key=sel.profile_key,
@@ -786,6 +789,7 @@ async def admin_run_workflow(
         actor=actor,
         workflow_key=workflow_key,
         query=payload.query,
+        filters=payload.filters,
         top_k=payload.top_k,
         embedding_provider=sel.provider,
         embedding_profile_key=sel.profile_key,

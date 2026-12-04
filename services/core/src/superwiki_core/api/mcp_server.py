@@ -115,10 +115,11 @@ async def create_custom_field(
 
 @mcp.tool()
 async def search_products(
-    query: str,
+    query: str = "",
     strategy: str = "hybrid_default",
     top_k: int = 10,
     audience: str = "external",
+    filters: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Search published SuperWiki products. Defaults to audience='external' (hides internal_only fields); pass audience='internal' only for internal sourcing lookup."""
     sel = get_embedding_selection()
@@ -131,6 +132,7 @@ async def search_products(
             embedding_provider=sel.provider,
             embedding_profile_key=sel.profile_key,
             audience=audience,
+            filters=filters,
         )
 
 
@@ -185,7 +187,10 @@ async def match_requirements(conditions: list[dict[str, Any]], top_k: int = 10) 
 
 
 @mcp.tool()
-async def run_workflow(workflow_key: str, query: str, top_k: int = 5) -> dict[str, Any]:
+async def run_workflow(
+    workflow_key: str, query: str, top_k: int = 5,
+    filters: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """Run a preset RAG workflow grounded strictly in published product knowledge."""
     actor = _default_local_agent_actor()
     sel = get_embedding_selection()
@@ -195,6 +200,7 @@ async def run_workflow(workflow_key: str, query: str, top_k: int = 5) -> dict[st
             actor=actor,
             workflow_key=workflow_key,
             query=query,
+            filters=filters,
             top_k=top_k,
             embedding_provider=sel.provider,
             embedding_profile_key=sel.profile_key,

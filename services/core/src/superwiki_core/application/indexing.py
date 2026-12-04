@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import uuid
 from collections import defaultdict
 from typing import Any
@@ -9,9 +10,9 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from superwiki_core.application.errors import DomainServiceError
+from superwiki_core.application.fields import list_latest_field_definitions
 from superwiki_core.application.products import _extract_display_value, get_internal_only_field_keys
 from superwiki_core.domain.enums import FieldValueType, ProductVersionStatus
-from superwiki_core.infrastructure.db.models.field import FieldDefinition
 from superwiki_core.infrastructure.db.models.product import (
     KnowledgeBlock,
     Product,
@@ -28,6 +29,69 @@ def tokenize_for_fts(text: str) -> str:
         return ""
     tokens = [tok.strip() for tok in jieba.cut_for_search(text) if tok.strip()]
     return " ".join(tokens)
+
+
+def chunk_field_content(
+    value: Any, *, header: str, value_type: str, max_chars: int = 600,
+) -> list[str]:
+    """Split at paragraph/row boundaries and repeat product, field and table context."""
+    # Bound repeated metadata so unusually wide tables cannot reduce the body to one character.
+    context = header
+    if len(context) > 300:
+        parts = header.split(" | ", 2)
+        if len(parts) == 3 and len(parts[1]) <= 128:
+            # Preserve the complete model so later visibility changes can remove it reliably.
+            allowance = (300 - len(parts[1]) - 6) // 2
+            context = " | ".join(
+                part if index == 1 or len(part) <= allowance else part[:allowance - 3] + "..."
+                for index, part in enumerate(parts)
+            )
+        else:
+            allowance = (300 - 3 * (len(parts) - 1)) // len(parts)
+            context = " | ".join(part if len(part) <= allowance else part[:allowance - 3] + "..."
+                                 for part in parts)
+    if value_type == FieldValueType.PARAMETER_TABLE.value and isinstance(value, dict):
+        columns = value.get("columns", value.get("headers"))
+        lines: list[str] = []
+        if columns:
+            column_text = json.dumps(columns, ensure_ascii=False)
+            context += "\n" + (column_text if len(column_text) <= 160 else column_text[:157] + "...")
+            if len(column_text) > 160:
+                lines.append(f"columns: {column_text}")
+        for key, val in value.items():
+            if key in ("columns", "headers"):
+                continue
+            entries = val if isinstance(val, list) else [val]
+            for entry in entries:
+                rendered = entry if isinstance(entry, str) else json.dumps(entry, ensure_ascii=False)
+                lines.append(f"{key}: {rendered}")
+        text = "\n".join(lines)
+    elif isinstance(value, dict):
+        text = "\n".join(f"{locale}: {val}" for locale, val in value.items())
+    else:
+        text = str(value)
+    budget = max(1, max_chars - len(context) - 1)
+    pieces: list[str] = []
+    for line in text.splitlines():
+        while len(line) > budget:
+            boundary = line.rfind(" ", budget // 2, budget + 1)
+            boundary = boundary if boundary > 0 else budget
+            pieces.append(line[:boundary])
+            line = line[boundary:].lstrip()
+        if line:
+            pieces.append(line)
+    chunks: list[str] = []
+    body = ""
+    for piece in pieces:
+        combined = f"{body}\n{piece}" if body else piece
+        if len(combined) > budget and body:
+            chunks.append(f"{context}\n{body}")
+            body = piece
+        else:
+            body = combined
+    if body:
+        chunks.append(f"{context}\n{body}")
+    return chunks
 
 
 async def ensure_active_embedding_profile(
@@ -106,38 +170,24 @@ async def rebuild_product_version_index(
     internal_keys, _ = await get_internal_only_field_keys(session)
 
     # Load latest capabilities (ai_enabled / searchable / visibility) for all referenced field_keys
-    fv_keys = {fv.field_key for fv in fvs}
-    ai_disabled_keys: set[str] = set()
-    if fv_keys:
-        fd_rows = list(
-            (
-                await session.scalars(
-                    select(FieldDefinition).where(FieldDefinition.field_key.in_(fv_keys))
-                )
-            ).all()
-        )
-        latest_fd: dict[str, FieldDefinition] = {}
-        for fd in fd_rows:
-            cur = latest_fd.get(fd.field_key)
-            if cur is None or fd.definition_version > cur.definition_version:
-                latest_fd[fd.field_key] = fd
-        for fk, fd in latest_fd.items():
-            caps = fd.capabilities_jsonb or {}
-            if caps.get("ai_enabled") is False:
-                ai_disabled_keys.add(fk)
+    definitions = await list_latest_field_definitions(session, include_deprecated=True)
+    ai_disabled_keys = {definition.field_key for definition in definitions
+                        if (definition.capabilities_jsonb or {}).get("ai_enabled") is False}
 
     grouped_lines: dict[str, list[str]] = defaultdict(list)
     grouped_struct: dict[str, dict[str, Any]] = defaultdict(dict)
     internal_lines: list[str] = []
     internal_struct: dict[str, Any] = {}
+    fine_chunks: list[tuple[str, str, dict[str, Any], bool]] = []
 
     # Always generate an identity header block (omit model_code if marked internal_only)
     header_parts = [version.display_name]
-    if version.model_code and "model_code" not in internal_keys:
+    hidden_keys = internal_keys | ai_disabled_keys
+    if version.model_code and "model_code" not in hidden_keys:
         header_parts.append(version.model_code)
     grouped_lines["identity"].append(" | ".join(header_parts))
     grouped_struct["identity"]["display_name"] = version.display_name
-    if version.model_code and "model_code" not in internal_keys:
+    if version.model_code and "model_code" not in hidden_keys:
         grouped_struct["identity"]["model_code"] = version.model_code
 
     for fv in fvs:
@@ -153,9 +203,19 @@ async def rebuild_product_version_index(
         label = label_map.get("zh") or label_map.get("en") or fv.field_key
         unit_suffix = f" {fv.standard_unit}" if fv.standard_unit else ""
         line = f"{label}: {val}{unit_suffix}"
+        is_internal = fv.field_key in hidden_keys
+        if fv.value_type in (FieldValueType.LONG_TEXT.value, FieldValueType.PARAMETER_TABLE.value):
+            context = f"{' | '.join(header_parts)} | {label} / {group_key}"
+            chunks = chunk_field_content(val, header=context, value_type=fv.value_type)
+            for content in chunks:
+                fine_chunks.append((
+                    "internal_only" if is_internal else group_key,
+                    content, {fv.field_key: content.split("\n", 1)[-1]}, not is_internal,
+                ))
+            continue
 
         # Keep internal_only and ai_enabled=false fields out of public/AI embedding blocks
-        if fv.field_key in internal_keys or fv.field_key in ai_disabled_keys:
+        if is_internal:
             internal_lines.append(line)
             internal_struct[fv.field_key] = val
             continue
@@ -198,6 +258,23 @@ async def rebuild_product_version_index(
         )
         session.add(int_blk)
         created_blocks.append(int_blk)
+
+    for block_type, content, structured, ai_enabled in fine_chunks:
+        blk = KnowledgeBlock(
+            product_version_id=version.id,
+            block_type=block_type,
+            language="multi",
+            title=f"{version.display_name} - {block_type}"[:256],
+            content=content,
+            structured_jsonb=structured,
+            search_tsv=func.to_tsvector("simple", tokenize_for_fts(content)),
+            searchable=True,
+            ai_enabled=ai_enabled,
+        )
+        session.add(blk)
+        created_blocks.append(blk)
+        if ai_enabled:
+            ai_blocks.append(blk)
 
     await session.flush()
 
