@@ -1,0 +1,83 @@
+name: PoC-2 Desktop PostgreSQL & pgvector Matrix
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - "scripts/poc_pgvector_matrix.py"
+      - ".github/workflows/poc-desktop-pgvector.yml"
+      - "services/core/pyproject.toml"
+  workflow_dispatch:
+
+jobs:
+  pgvector-matrix:
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Sync core Python dependencies
+        run: uv sync --project services/core
+
+      - name: Install PostgreSQL 16 + pgvector (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-16 postgresql-16-pgvector
+          echo "PG_BIN_DIR=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
+
+      - name: Install PostgreSQL + pgvector (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew update
+          brew install pgvector
+          PGVEC_PREFIX="$(brew --prefix pgvector)"
+          echo "=== pgvector files ==="
+          find "$PGVEC_PREFIX" -maxdepth 4 -print
+          PG_LIB_DIR="$(find "$PGVEC_PREFIX/lib" -maxdepth 1 -type d -name 'postgresql@*' | sort -V | tail -n 1)"
+          PG_FORMULA="$(basename "$PG_LIB_DIR")"
+          echo "Detected Homebrew pgvector target formula: $PG_FORMULA"
+          brew install "$PG_FORMULA"
+          PG_PREFIX="$(brew --prefix "$PG_FORMULA")"
+          mkdir -p "$PG_PREFIX/share/$PG_FORMULA/extension" "$PG_PREFIX/lib/$PG_FORMULA"
+          find "$PGVEC_PREFIX/share/$PG_FORMULA/extension" -maxdepth 1 -type f -exec cp -f {} "$PG_PREFIX/share/$PG_FORMULA/extension/" \;
+          find "$PGVEC_PREFIX/lib/$PG_FORMULA" -maxdepth 1 -type f -exec cp -f {} "$PG_PREFIX/lib/$PG_FORMULA/" \;
+          ls -la "$PG_PREFIX/share/$PG_FORMULA/extension/vector.control"
+          echo "PG_BIN_DIR=$PG_PREFIX/bin" >> "$GITHUB_ENV"
+
+      - name: Install PostgreSQL 16 + pgvector (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $pgZip = "postgresql-16.6-1-windows-x64-binaries.zip"
+          $pgUrl = "https://get.enterprisedb.com/postgresql/$pgZip"
+          Invoke-WebRequest -Uri $pgUrl -OutFile $pgZip
+          Expand-Archive -Path $pgZip -DestinationPath "C:\pg16-portable" -Force
+          $pgRoot = "C:\pg16-portable\pgsql"
+
+          # Download prebuilt pgvector Windows binary for PG 16
+          $pgvZip = "vector.v0.8.6-pg16.zip"
+          $pgvUrl = "https://github.com/andreiramani/pgvector_pgsql_windows/releases/download/0.8.6_16/$pgvZip"
+          Invoke-WebRequest -Uri $pgvUrl -OutFile $pgvZip
+          Expand-Archive -Path $pgvZip -DestinationPath "C:\pgvec" -Force
+          Get-ChildItem -Path "C:\pgvec" -Recurse -File | Where-Object { $_.Name -eq "vector.dll" } | Copy-Item -Destination "$pgRoot\lib\" -Force
+          Get-ChildItem -Path "C:\pgvec" -Recurse -File | Where-Object { $_.Name -like "vector*.control" -or $_.Name -like "vector*.sql" } | Copy-Item -Destination "$pgRoot\share\extension\" -Force
+
+          echo "PG_BIN_DIR=$pgRoot\bin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Run PoC-2 & PoC-3 verification script
+        run: uv run --project services/core python scripts/poc_pgvector_matrix.py

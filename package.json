@@ -1,0 +1,8 @@
+{
+  "name": "superwiki-monorepo",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "license:check": "python3 scripts/check_licenses.py"
+  }
+}

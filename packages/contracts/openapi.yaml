@@ -1,0 +1,662 @@
+openapi: 3.1.0
+info:
+  title: SuperWiki Core API Contract (Stage 0 Frozen Baseline)
+  version: 0.1.0
+  description: |
+    SuperWiki 桌面个人版与自托管服务版共享的 REST API 契约基线。
+    接口按凭据与访问边界严格隔离为三组：
+    - `/api/v1/admin/*`: 单一管理者管理端接口
+    - `/api/v1/agent/*`: 外部 AI Agent / 自动化集成接口（写入仅限草稿与修改提案）
+    - `/api/v1/widget/*`: 自托管服务版独立站访客客服接口（只读当前渠道授权的已发布知识 + 询盘提交）
+
+servers:
+  - url: http://127.0.0.1:8000
+    description: Desktop local core server (loopback only)
+  - url: https://{host}
+    description: Self-hosted Linux service instance
+    variables:
+      host:
+        default: wiki.example.com
+
+security: []
+
+components:
+  securitySchemes:
+    AdminSessionCookie:
+      type: apiKey
+      in: cookie
+      name: superwiki_session
+      description: 自托管服务版单一管理者 HttpOnly/SameSite 会话 Cookie
+    LocalAdminToken:
+      type: apiKey
+      in: header
+      name: X-Local-Admin-Token
+      description: 桌面个人版由 Tauri 启动时生成的随机本地令牌，防止本机恶意网页越权调用
+    AgentBearerKey:
+      type: http
+      scheme: bearer
+      description: Agent API Key（服务端仅存 SHA-256 哈希，绑定实例/站点/渠道/操作范围）
+    WidgetChannelKey:
+      type: apiKey
+      in: header
+      name: X-Widget-Key
+      description: 绑定单一站点与客服渠道的 Widget 公开凭据，需配合 Origin 域名白名单校验
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        maxLength: 128
+      description: 关键写接口幂等键，防止网络重试或导入重试重复创建资源
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          examples: [AUTH_REQUIRED, SCOPE_DENIED, VERSION_CONFLICT, RATE_LIMITED, BUDGET_EXCEEDED, VALIDATION_ERROR]
+        message:
+          type: string
+        request_id:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+
+    HealthResponse:
+      type: object
+      required: [status, service, version]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        service:
+          type: string
+        version:
+          type: string
+        checks:
+          type: object
+          additionalProperties:
+            type: string
+
+    FieldDefinitionCreate:
+      type: object
+      required: [field_key, label, value_type, group_key]
+      properties:
+        field_key:
+          type: string
+          pattern: "^[a-z][a-z0-9_]{1,63}$"
+        label:
+          type: object
+          additionalProperties:
+            type: string
+          description: 多语言标签，如 {"zh": "额定功率", "en": "Rated Power"}
+        value_type:
+          type: string
+          enum: [text, long_text, number, range, boolean, single_select, multi_select, date, structured_record, image, file, url, parameter_table]
+        group_key:
+          type: string
+          enum: [identity, attributes, specs_performance, commercial, compliance_market, packaging_logistics, sales_knowledge]
+        standard_unit:
+          type: string
+          nullable: true
+        options:
+          type: array
+          items:
+            type: object
+            required: [option_key, label]
+            properties:
+              option_key:
+                type: string
+              label:
+                type: object
+                additionalProperties:
+                  type: string
+
+    ProductCitation:
+      type: object
+      required: [product_id, product_version_id, product_name]
+      properties:
+        product_id:
+          type: string
+        product_version_id:
+          type: string
+        product_name:
+          type: string
+        model_code:
+          type: string
+          nullable: true
+        field_key:
+          type: string
+          nullable: true
+        field_value_summary:
+          type: string
+          nullable: true
+        knowledge_block_id:
+          type: string
+          nullable: true
+
+    UnifiedSearchRequest:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+        language:
+          type: string
+          nullable: true
+          description: 查询语言提示（如 zh / en / es）
+        strategy:
+          type: string
+          enum: [hybrid_default, keyword_only, semantic_only, structured_filter]
+          default: hybrid_default
+        filters:
+          type: object
+          additionalProperties: true
+        top_k:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 10
+
+    UnifiedSearchHit:
+      type: object
+      required: [product_id, product_version_id, is_published, score, strategy_used]
+      properties:
+        product_id:
+          type: string
+        product_version_id:
+          type: string
+        is_published:
+          type: boolean
+          const: true
+        score:
+          type: number
+        strategy_used:
+          type: string
+        matched_fields:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        matched_blocks:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        matched_relations:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        unit_conversions:
+          type: array
+          items:
+            type: string
+          description: 如触发单位换算，显式说明换算依据
+
+    UnifiedSearchResponse:
+      type: object
+      required: [items, total, strategy_used]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/UnifiedSearchHit"
+        total:
+          type: integer
+        strategy_used:
+          type: string
+
+    ImportCandidatePushRequest:
+      type: object
+      required: [source_type, products]
+      properties:
+        source_type:
+          type: string
+          enum: [codex_skill, external_agent, structured_json]
+        source_label:
+          type: string
+          description: 来源说明（如文件名或批次名称，不暴露给访客）
+        products:
+          type: array
+          items:
+            type: object
+            required: [display_name, fields]
+            properties:
+              display_name:
+                type: string
+              model_code:
+                type: string
+                nullable: true
+              fields:
+                type: array
+                items:
+                  type: object
+                  required: [field_key, value]
+                  properties:
+                    field_key:
+                      type: string
+                    value: {}
+                    unit:
+                      type: string
+                      nullable: true
+                    confidence:
+                      type: number
+                      minimum: 0
+                      maximum: 1
+                    source_locator:
+                      type: object
+                      additionalProperties: true
+
+    ChangeProposalCreateRequest:
+      type: object
+      required: [product_id, base_version_id, proposed_changes, summary]
+      properties:
+        product_id:
+          type: string
+        base_version_id:
+          type: string
+          description: 乐观锁基线版本，若线上已发布新版本则提案冲突失效
+        summary:
+          type: string
+        proposed_changes:
+          type: array
+          items:
+            type: object
+            required: [field_key, action]
+            properties:
+              field_key:
+                type: string
+              action:
+                type: string
+                enum: [set, remove]
+              value: {}
+              unit:
+                type: string
+                nullable: true
+
+    ChangeProposalResponse:
+      type: object
+      required: [proposal_id, product_id, base_version_id, content_hash, status, diff_preview]
+      properties:
+        proposal_id:
+          type: string
+        product_id:
+          type: string
+        base_version_id:
+          type: string
+        content_hash:
+          type: string
+        status:
+          type: string
+          enum: [pending_review, confirmed, rejected, expired, conflicted]
+        diff_preview:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+
+    WidgetChatRequest:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          maxLength: 2000
+        language:
+          type: string
+          nullable: true
+        page_context:
+          type: object
+          additionalProperties: true
+
+    WidgetChatResponse:
+      type: object
+      required: [conversation_id, message_id, answer, answer_type, citations]
+      properties:
+        conversation_id:
+          type: string
+        message_id:
+          type: string
+        answer:
+          type: string
+        answer_type:
+          type: string
+          enum: [factual, guided_recommendation, inquiry_collection, human_handoff, refusal]
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductCitation"
+
+    WidgetInquiryCreateRequest:
+      type: object
+      required: [email, requirement]
+      properties:
+        conversation_id:
+          type: string
+          nullable: true
+        name:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+        company:
+          type: string
+          nullable: true
+        country_or_region:
+          type: string
+          nullable: true
+        product_ids:
+          type: array
+          items:
+            type: string
+        quantity:
+          type: string
+          nullable: true
+        requirement:
+          type: string
+        honeypot:
+          type: string
+          nullable: true
+          description: 隐藏防刷字段，非空时拒绝
+
+paths:
+  /healthz:
+    get:
+      summary: 服务与基础设施健康检查
+      tags: [System]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  # --- Admin API ---
+  /api/v1/admin/fields:
+    get:
+      summary: 列出动态字段定义
+      tags: [Admin - Fields]
+      security:
+        - AdminSessionCookie: []
+        - LocalAdminToken: []
+      responses:
+        "200":
+          description: 字段定义列表
+    post:
+      summary: 新增动态字段定义
+      tags: [Admin - Fields]
+      security:
+        - AdminSessionCookie: []
+        - LocalAdminToken: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FieldDefinitionCreate"
+      responses:
+        "201":
+          description: 创建成功
+
+  /api/v1/admin/products:
+    get:
+      summary: 列出产品（含草稿与已发布状态）
+      tags: [Admin - Products]
+      security:
+        - AdminSessionCookie: []
+        - LocalAdminToken: []
+      responses:
+        "200":
+          description: 产品列表
+    post:
+      summary: 创建产品草稿
+      tags: [Admin - Products]
+      security:
+        - AdminSessionCookie: []
+        - LocalAdminToken: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201":
+          description: 草稿创建成功
+
+  /api/v1/admin/products/{product_id}/versions/{version_id}/publish:
+    post:
+      summary: 管理者确认发布产品正式版本（生成不可变字段快照并触发异步索引）
+      tags: [Admin - Products]
+      security:
+        - AdminSessionCookie: []
+        - LocalAdminToken: []
+      parameters:
+        - name: product_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: version_id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: 发布成功
+
+  /api/v1/admin/imports:
+    post:
+      summary: 上传 PDF/Excel/CSV/图片或网页 URL 创建异步导入任务
+      tags: [Admin - Imports]
+      security:
+        - AdminSessionCookie: []
+        - LocalAdminToken: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: 导入任务已入队
+
+  /api/v1/admin/tasks/{task_id}/events:
+    get:
+      summary: SSE 订阅异步任务实时进度
+      tags: [Admin - Tasks]
+      security:
+        - AdminSessionCookie: []
+        - LocalAdminToken: []
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: text/event-stream 事件流
+
+  /api/v1/admin/proposals/{proposal_id}/confirm:
+    post:
+      summary: 管理者在界面确认 Agent 提交的修改提案并发布新版本
+      tags: [Admin - Proposals]
+      security:
+        - AdminSessionCookie: []
+        - LocalAdminToken: []
+      parameters:
+        - name: proposal_id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: 提案已确认并生成正式版本
+        "409":
+          description: 基线版本已变更（VERSION_CONFLICT）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/inquiries/{inquiry_id}/actions:
+    post:
+      summary: 执行询盘处理动作（开始处理/标记已在外部处理/备注/关闭/垃圾/重开）
+      tags: [Admin - Inquiries]
+      security:
+        - AdminSessionCookie: []
+      parameters:
+        - name: inquiry_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 动作已记录
+
+  /api/v1/admin/audit-logs:
+    get:
+      summary: 查询关键操作审计时间线
+      tags: [Admin - Audit]
+      security:
+        - AdminSessionCookie: []
+        - LocalAdminToken: []
+      responses:
+        "200":
+          description: 审计记录列表
+
+  # --- Agent API ---
+  /api/v1/agent/search:
+    post:
+      summary: 统一混合检索（仅返回凭据范围内已发布产品版本）
+      tags: [Agent]
+      security:
+        - AgentBearerKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnifiedSearchRequest"
+      responses:
+        "200":
+          description: 统一检索结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnifiedSearchResponse"
+
+  /api/v1/agent/compare:
+    post:
+      summary: 跨产品字段与参数比较（区分相同/不同/未填写/无法比较/单位换算）
+      tags: [Agent]
+      security:
+        - AgentBearerKey: []
+      responses:
+        "200":
+          description: 比较矩阵结果
+
+  /api/v1/agent/match:
+    post:
+      summary: 根据客户需求匹配产品（明确区分满足/不满足/未知）
+      tags: [Agent]
+      security:
+        - AgentBearerKey: []
+      responses:
+        "200":
+          description: 匹配结果
+
+  /api/v1/agent/import-candidates:
+    post:
+      summary: 外部 AI 终端（如 Codex/dsh 看图识字后）推送结构化产品候选至审核工作台
+      tags: [Agent]
+      security:
+        - AgentBearerKey: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportCandidatePushRequest"
+      responses:
+        "201":
+          description: 候选批次已创建，等待管理者审核
+
+  /api/v1/agent/proposals:
+    post:
+      summary: 提交产品修改提案并生成差异预览（不可直接发布）
+      tags: [Agent]
+      security:
+        - AgentBearerKey: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeProposalCreateRequest"
+      responses:
+        "201":
+          description: 不可变修改提案已创建
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeProposalResponse"
+
+  # --- Widget API (Self-Hosted Only) ---
+  /api/v1/widget/conversations/{conversation_id}/messages:
+    post:
+      summary: 访客发送客服提问（强制执行渠道范围、限流、预算熔断与 Prompt Injection 护栏）
+      tags: [Widget]
+      security:
+        - WidgetChannelKey: []
+      parameters:
+        - name: conversation_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WidgetChatRequest"
+      responses:
+        "200":
+          description: 客服回复
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WidgetChatResponse"
+        "429":
+          description: 触发访客限流或每日 Token 预算熔断
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/widget/inquiries:
+    post:
+      summary: 访客可选提交询盘并异步触发用户 SMTP 通知
+      tags: [Widget]
+      security:
+        - WidgetChannelKey: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WidgetInquiryCreateRequest"
+      responses:
+        "201":
+          description: 询盘已保存，邮件通知已入队

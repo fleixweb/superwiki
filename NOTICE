@@ -1,0 +1,41 @@
+SuperWiki
+Copyright (c) 2026 Fleix
+
+Original publisher / 原始发布方: Fleix
+Contact / 联系方式: 45186482@qq.com
+Canonical repository / 官方仓库: https://github.com/fleixweb/superwiki
+
+Required Notice: Copyright (c) 2026 Fleix
+
+---
+[English]
+
+This repository is released under the PolyForm Noncommercial License 1.0.0.
+The license terms apply to use, distribution, and derivative works. Commercial
+use, resale, hosted service use, and inclusion in a paid deliverable require
+separate permission from the copyright holder.
+
+No permission is granted to present copied or modified SuperWiki material as
+an original work by another author or to imply official endorsement by Fleix.
+
+Third-party components, models, runtimes, data, images, and external services
+remain subject to their own licenses and terms. User-imported product data and
+media remain subject to the rights and obligations of their respective users
+and sources.
+
+---
+[中文说明]
+
+本仓库依据 PolyForm Noncommercial License 1.0.0 协议发布。该许可证条款适用于
+使用、分发及衍生作品。任何商业使用、转售、托管服务运行、商业交付或将其纳入收费
+交付物，均需另行获得版权持有人（Fleix）的书面商业授权。
+
+未经许可，不得将复制或修改后的 SuperWiki 代码、文档或界面包装为其他作者的原创
+作品，也不得使用 SuperWiki 标识或 Fleix 名义暗示官方背书或商业合作关系。
+
+第三方组件、模型、运行时、数据、图片及外部服务仍受其各自许可证与服务条款约束；
+用户导入的产品资料与媒体内容之权利与责任仍归属相应用户及原权利人。
+
+(Note: In case of any discrepancy between the English and Chinese texts, the
+English text and the LICENSE file shall prevail. / 注：如中英文表述存在差异，以
+英文正文及根目录 LICENSE 原文为准。)

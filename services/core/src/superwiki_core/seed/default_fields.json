@@ -1,0 +1,452 @@
+[
+  {
+    "field_key": "product_name",
+    "group_key": "identity",
+    "value_type": "text",
+    "label_i18n": { "zh": "产品名", "en": "Product Name" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 10
+  },
+  {
+    "field_key": "aliases_i18n",
+    "group_key": "identity",
+    "value_type": "text",
+    "label_i18n": { "zh": "中文名/英文名/别名", "en": "CN/EN Name & Aliases" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": false, "ai_enabled": true },
+    "sort_order": 20
+  },
+  {
+    "field_key": "sku",
+    "group_key": "identity",
+    "value_type": "text",
+    "label_i18n": { "zh": "SKU", "en": "SKU" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 30
+  },
+  {
+    "field_key": "model_code",
+    "group_key": "identity",
+    "value_type": "text",
+    "label_i18n": { "zh": "型号", "en": "Model Number" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 40
+  },
+  {
+    "field_key": "category",
+    "group_key": "identity",
+    "value_type": "text",
+    "label_i18n": { "zh": "品类", "en": "Category" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 50
+  },
+  {
+    "field_key": "brand",
+    "group_key": "identity",
+    "value_type": "text",
+    "label_i18n": { "zh": "品牌", "en": "Brand" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 60
+  },
+  {
+    "field_key": "product_series",
+    "group_key": "identity",
+    "value_type": "text",
+    "label_i18n": { "zh": "产品系列", "en": "Product Series" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 70
+  },
+  {
+    "field_key": "variant_group",
+    "group_key": "identity",
+    "value_type": "text",
+    "label_i18n": { "zh": "变体组", "en": "Variant Group" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": false, "ai_enabled": true },
+    "sort_order": 80
+  },
+  {
+    "field_key": "material",
+    "group_key": "attributes",
+    "value_type": "text",
+    "label_i18n": { "zh": "材质", "en": "Material" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 110
+  },
+  {
+    "field_key": "color",
+    "group_key": "attributes",
+    "value_type": "text",
+    "label_i18n": { "zh": "颜色", "en": "Color" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 120
+  },
+  {
+    "field_key": "dimensions",
+    "group_key": "attributes",
+    "value_type": "text",
+    "label_i18n": { "zh": "尺寸", "en": "Dimensions" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": true, "ai_enabled": true },
+    "sort_order": 130
+  },
+  {
+    "field_key": "weight",
+    "group_key": "attributes",
+    "value_type": "number",
+    "standard_unit": "kg",
+    "default_display_unit": "kg",
+    "label_i18n": { "zh": "重量", "en": "Weight" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 140
+  },
+  {
+    "field_key": "craft_process",
+    "group_key": "attributes",
+    "value_type": "text",
+    "label_i18n": { "zh": "工艺", "en": "Craft & Process" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 150
+  },
+  {
+    "field_key": "functions",
+    "group_key": "attributes",
+    "value_type": "long_text",
+    "label_i18n": { "zh": "功能", "en": "Functions" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": true, "ai_enabled": true },
+    "sort_order": 160
+  },
+  {
+    "field_key": "selling_points",
+    "group_key": "attributes",
+    "value_type": "long_text",
+    "label_i18n": { "zh": "卖点", "en": "Selling Points" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": false, "ai_enabled": true },
+    "sort_order": 170
+  },
+  {
+    "field_key": "standard_specs",
+    "group_key": "specs_performance",
+    "value_type": "parameter_table",
+    "label_i18n": { "zh": "标准参数", "en": "Standard Specifications" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": true, "ai_enabled": true },
+    "sort_order": 210
+  },
+  {
+    "field_key": "category_specs",
+    "group_key": "specs_performance",
+    "value_type": "parameter_table",
+    "label_i18n": { "zh": "品类专属参数", "en": "Category-Specific Specifications" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": true, "ai_enabled": true },
+    "sort_order": 220
+  },
+  {
+    "field_key": "performance_specs",
+    "group_key": "specs_performance",
+    "value_type": "parameter_table",
+    "label_i18n": { "zh": "性能参数", "en": "Performance Parameters" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": true, "ai_enabled": true },
+    "sort_order": 230
+  },
+  {
+    "field_key": "measurement_unit",
+    "group_key": "specs_performance",
+    "value_type": "text",
+    "label_i18n": { "zh": "单位", "en": "Unit" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 240
+  },
+  {
+    "field_key": "spec_range",
+    "group_key": "specs_performance",
+    "value_type": "range",
+    "label_i18n": { "zh": "范围", "en": "Operating / Spec Range" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 250
+  },
+  {
+    "field_key": "test_conditions",
+    "group_key": "specs_performance",
+    "value_type": "long_text",
+    "label_i18n": { "zh": "测试条件", "en": "Test Conditions" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": true, "ai_enabled": true },
+    "sort_order": 260
+  },
+  {
+    "field_key": "moq",
+    "group_key": "commercial",
+    "value_type": "number",
+    "label_i18n": { "zh": "MOQ", "en": "MOQ" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 310
+  },
+  {
+    "field_key": "pricing_unit",
+    "group_key": "commercial",
+    "value_type": "text",
+    "label_i18n": { "zh": "计量单位", "en": "Pricing Unit" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 320
+  },
+  {
+    "field_key": "reference_price",
+    "group_key": "commercial",
+    "value_type": "number",
+    "label_i18n": { "zh": "参考价格", "en": "Reference Price" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": true, "comparable": true, "ai_enabled": false },
+    "sort_order": 330
+  },
+  {
+    "field_key": "currency",
+    "group_key": "commercial",
+    "value_type": "single_select",
+    "label_i18n": { "zh": "币种", "en": "Currency" },
+    "options": [
+      { "option_key": "USD", "label": { "zh": "美元 (USD)", "en": "USD" } },
+      { "option_key": "EUR", "label": { "zh": "欧元 (EUR)", "en": "EUR" } },
+      { "option_key": "CNY", "label": { "zh": "人民币 (CNY)", "en": "CNY" } },
+      { "option_key": "GBP", "label": { "zh": "英镑 (GBP)", "en": "GBP" } }
+    ],
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": true, "comparable": true, "ai_enabled": false },
+    "sort_order": 340
+  },
+  {
+    "field_key": "sample_policy",
+    "group_key": "commercial",
+    "value_type": "long_text",
+    "label_i18n": { "zh": "样品政策", "en": "Sample Policy" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": true, "ai_enabled": true },
+    "sort_order": 350
+  },
+  {
+    "field_key": "oem_supported",
+    "group_key": "commercial",
+    "value_type": "boolean",
+    "label_i18n": { "zh": "支持 OEM", "en": "OEM Supported" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 360
+  },
+  {
+    "field_key": "odm_supported",
+    "group_key": "commercial",
+    "value_type": "boolean",
+    "label_i18n": { "zh": "支持 ODM", "en": "ODM Supported" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 370
+  },
+  {
+    "field_key": "customization_capability",
+    "group_key": "commercial",
+    "value_type": "long_text",
+    "label_i18n": { "zh": "定制能力", "en": "Customization Capability" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": true, "ai_enabled": true },
+    "sort_order": 380
+  },
+  {
+    "field_key": "lead_time",
+    "group_key": "commercial",
+    "value_type": "text",
+    "label_i18n": { "zh": "交货期限", "en": "Lead Time" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": true, "ai_enabled": true },
+    "sort_order": 390
+  },
+  {
+    "field_key": "certifications",
+    "group_key": "compliance_market",
+    "value_type": "multi_select",
+    "label_i18n": { "zh": "认证", "en": "Certifications" },
+    "options": [
+      { "option_key": "ce", "label": { "zh": "CE", "en": "CE" } },
+      { "option_key": "ul", "label": { "zh": "UL", "en": "UL" } },
+      { "option_key": "rohs", "label": { "zh": "RoHS", "en": "RoHS" } },
+      { "option_key": "fcc", "label": { "zh": "FCC", "en": "FCC" } },
+      { "option_key": "iso9001", "label": { "zh": "ISO9001", "en": "ISO9001" } }
+    ],
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 410
+  },
+  {
+    "field_key": "applicable_standards",
+    "group_key": "compliance_market",
+    "value_type": "text",
+    "label_i18n": { "zh": "适用标准", "en": "Applicable Standards" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 420
+  },
+  {
+    "field_key": "target_markets",
+    "group_key": "compliance_market",
+    "value_type": "multi_select",
+    "label_i18n": { "zh": "目标市场", "en": "Target Markets" },
+    "options": [
+      { "option_key": "eu", "label": { "zh": "欧盟", "en": "EU" } },
+      { "option_key": "us", "label": { "zh": "北美", "en": "North America" } },
+      { "option_key": "sea", "label": { "zh": "东南亚", "en": "Southeast Asia" } },
+      { "option_key": "me", "label": { "zh": "中东", "en": "Middle East" } },
+      { "option_key": "latam", "label": { "zh": "拉美", "en": "Latin America" } }
+    ],
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 430
+  },
+  {
+    "field_key": "test_reports",
+    "group_key": "compliance_market",
+    "value_type": "file",
+    "label_i18n": { "zh": "测试报告", "en": "Test Reports" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": false, "comparable": false, "ai_enabled": true },
+    "sort_order": 440
+  },
+  {
+    "field_key": "hs_code",
+    "group_key": "compliance_market",
+    "value_type": "text",
+    "label_i18n": { "zh": "HS 编码", "en": "HS Code" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 450
+  },
+  {
+    "field_key": "validity_period",
+    "group_key": "compliance_market",
+    "value_type": "date",
+    "label_i18n": { "zh": "有效期", "en": "Validity Period" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 460
+  },
+  {
+    "field_key": "packaging_method",
+    "group_key": "packaging_logistics",
+    "value_type": "text",
+    "label_i18n": { "zh": "包装方式", "en": "Packaging Method" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 510
+  },
+  {
+    "field_key": "pcs_per_carton",
+    "group_key": "packaging_logistics",
+    "value_type": "number",
+    "label_i18n": { "zh": "装箱数", "en": "Pcs per Carton" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 520
+  },
+  {
+    "field_key": "inner_box_dimensions",
+    "group_key": "packaging_logistics",
+    "value_type": "text",
+    "label_i18n": { "zh": "内盒尺寸", "en": "Inner Box Dimensions" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": true, "ai_enabled": true },
+    "sort_order": 530
+  },
+  {
+    "field_key": "outer_carton_dimensions",
+    "group_key": "packaging_logistics",
+    "value_type": "text",
+    "label_i18n": { "zh": "外箱尺寸", "en": "Outer Carton Dimensions" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": true, "ai_enabled": true },
+    "sort_order": 540
+  },
+  {
+    "field_key": "net_weight",
+    "group_key": "packaging_logistics",
+    "value_type": "number",
+    "standard_unit": "kg",
+    "default_display_unit": "kg",
+    "label_i18n": { "zh": "净重", "en": "Net Weight" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 550
+  },
+  {
+    "field_key": "gross_weight",
+    "group_key": "packaging_logistics",
+    "value_type": "number",
+    "standard_unit": "kg",
+    "default_display_unit": "kg",
+    "label_i18n": { "zh": "毛重", "en": "Gross Weight" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 560
+  },
+  {
+    "field_key": "pallet_info",
+    "group_key": "packaging_logistics",
+    "value_type": "text",
+    "label_i18n": { "zh": "托盘", "en": "Pallet Info" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": true, "ai_enabled": true },
+    "sort_order": 570
+  },
+  {
+    "field_key": "container_loading",
+    "group_key": "packaging_logistics",
+    "value_type": "text",
+    "label_i18n": { "zh": "装柜量", "en": "Container Loading" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": true, "ai_enabled": true },
+    "sort_order": 580
+  },
+  {
+    "field_key": "product_description",
+    "group_key": "sales_knowledge",
+    "value_type": "long_text",
+    "label_i18n": { "zh": "产品描述", "en": "Product Description" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": false, "ai_enabled": true },
+    "sort_order": 610
+  },
+  {
+    "field_key": "application_scenarios",
+    "group_key": "sales_knowledge",
+    "value_type": "long_text",
+    "label_i18n": { "zh": "应用场景", "en": "Application Scenarios" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": false, "ai_enabled": true },
+    "sort_order": 620
+  },
+  {
+    "field_key": "application_industries",
+    "group_key": "sales_knowledge",
+    "value_type": "text",
+    "label_i18n": { "zh": "应用行业", "en": "Application Industries" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": true, "ai_enabled": true },
+    "sort_order": 630
+  },
+  {
+    "field_key": "target_customers",
+    "group_key": "sales_knowledge",
+    "value_type": "text",
+    "label_i18n": { "zh": "目标客户", "en": "Target Customers" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": true, "comparable": false, "ai_enabled": true },
+    "sort_order": 640
+  },
+  {
+    "field_key": "faq",
+    "group_key": "sales_knowledge",
+    "value_type": "long_text",
+    "label_i18n": { "zh": "常见问答", "en": "FAQ" },
+    "capabilities": { "is_builtin": true, "searchable": true, "filterable": false, "comparable": false, "ai_enabled": true },
+    "sort_order": 650
+  },
+  {
+    "field_key": "images",
+    "group_key": "sales_knowledge",
+    "value_type": "image",
+    "label_i18n": { "zh": "图片", "en": "Images" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": false, "comparable": false, "ai_enabled": true },
+    "sort_order": 660
+  },
+  {
+    "field_key": "videos",
+    "group_key": "sales_knowledge",
+    "value_type": "url",
+    "label_i18n": { "zh": "视频", "en": "Videos" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": false, "comparable": false, "ai_enabled": true },
+    "sort_order": 670
+  },
+  {
+    "field_key": "manuals",
+    "group_key": "sales_knowledge",
+    "value_type": "file",
+    "label_i18n": { "zh": "说明书", "en": "Manuals" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": false, "comparable": false, "ai_enabled": true },
+    "sort_order": 680
+  },
+  {
+    "field_key": "certification_files",
+    "group_key": "sales_knowledge",
+    "value_type": "file",
+    "label_i18n": { "zh": "认证文件", "en": "Certification Files" },
+    "capabilities": { "is_builtin": true, "searchable": false, "filterable": false, "comparable": false, "ai_enabled": true },
+    "sort_order": 690
+  }
+]

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 220" width="100%" role="img" aria-label="SuperWiki 工作流程一览">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#64748b" />
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb" />
+    </marker>
+    <style>
+      .bg { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1; }
+      .card { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.25; }
+      .core { fill: #eff6ff; stroke: #2563eb; stroke-width: 1.75; }
+      .out { fill: #ffffff; stroke: #93c5fd; stroke-width: 1.25; }
+      .title { font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .core-title { font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 14px; font-weight: 700; fill: #1d4ed8; }
+      .sub { font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 11.5px; fill: #475569; }
+      .line { stroke: #64748b; stroke-width: 1.5; fill: none; }
+      .line-blue { stroke: #2563eb; stroke-width: 1.5; fill: none; }
+    </style>
+  </defs>
+
+  <rect x="1" y="1" width="998" height="218" rx="14" class="bg" />
+
+  <!-- Step 1 -->
+  <rect x="22" y="58" width="174" height="104" rx="10" class="card" />
+  <text x="109" y="92" text-anchor="middle" class="title">现有产品资料</text>
+  <text x="109" y="116" text-anchor="middle" class="sub">PDF 手册 · Excel/CSV</text>
+  <text x="109" y="136" text-anchor="middle" class="sub">产品图片 · 网页详情</text>
+
+  <line x1="196" y1="110" x2="222" y2="110" class="line" marker-end="url(#arrow)" />
+
+  <!-- Step 2 -->
+  <rect x="228" y="58" width="174" height="104" rx="10" class="card" />
+  <text x="315" y="92" text-anchor="middle" class="title">多模态解析</text>
+  <text x="315" y="116" text-anchor="middle" class="sub">文字 · 规格参数表</text>
+  <text x="315" y="136" text-anchor="middle" class="sub">图片 · 关系候选</text>
+
+  <line x1="402" y1="110" x2="428" y2="110" class="line" marker-end="url(#arrow)" />
+
+  <!-- Step 3 -->
+  <rect x="434" y="58" width="174" height="104" rx="10" class="card" />
+  <text x="521" y="92" text-anchor="middle" class="title">人工审核与发布</text>
+  <text x="521" y="116" text-anchor="middle" class="sub">7 组 53 字段 + 自定义</text>
+  <text x="521" y="136" text-anchor="middle" class="sub">正式版本快照隔离</text>
+
+  <line x1="608" y1="110" x2="634" y2="110" class="line-blue" marker-end="url(#arrow-blue)" />
+
+  <!-- Step 4: Core -->
+  <rect x="640" y="58" width="154" height="104" rx="10" class="core" />
+  <text x="717" y="92" text-anchor="middle" class="core-title">SuperWiki 核心</text>
+  <text x="717" y="116" text-anchor="middle" class="sub">混合检索 · 多模态 RAG</text>
+  <text x="717" y="136" text-anchor="middle" class="sub">产品知识图谱</text>
+
+  <!-- Branches -->
+  <path d="M 794 94 C 810 94, 810 60, 826 60" class="line-blue" marker-end="url(#arrow-blue)" />
+  <path d="M 794 126 C 810 126, 810 160, 826 160" class="line-blue" marker-end="url(#arrow-blue)" />
+
+  <!-- Output A -->
+  <rect x="832" y="22" width="146" height="76" rx="10" class="out" />
+  <text x="905" y="52" text-anchor="middle" class="title">AI 终端 (MCP)</text>
+  <text x="905" y="74" text-anchor="middle" class="sub">Codex · Claude · dsh</text>
+
+  <!-- Output B -->
+  <rect x="832" y="122" width="146" height="76" rx="10" class="out" />
+  <text x="905" y="152" text-anchor="middle" class="title">独立站智能客服</text>
+  <text x="905" y="174" text-anchor="middle" class="sub">问答 · 人工接管 · 询盘</text>
+</svg>
