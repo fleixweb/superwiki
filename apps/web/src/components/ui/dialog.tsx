@@ -11,8 +11,9 @@ export const DialogDescription = DialogPrimitive.Description;
 export function DialogContent({
   className,
   children,
+  showCloseButton = true,
   ...props
-}: ComponentProps<typeof DialogPrimitive.Content>) {
+}: ComponentProps<typeof DialogPrimitive.Content> & { showCloseButton?: boolean }) {
   return (
     <DialogPortal>
       <DialogPrimitive.Overlay className="dialog-overlay" />
@@ -21,9 +22,11 @@ export function DialogContent({
         className={cn("dialog-content", className)}
       >
         {children}
-        <DialogPrimitive.Close className="dialog-close" aria-label="关闭">
-          <X size={15} />
-        </DialogPrimitive.Close>
+        {showCloseButton && (
+          <DialogPrimitive.Close className="dialog-close" aria-label="关闭">
+            <X size={15} />
+          </DialogPrimitive.Close>
+        )}
       </DialogPrimitive.Content>
     </DialogPortal>
   );

@@ -16,7 +16,9 @@ import {
   detectDesktopRuntime,
   getApiConfig,
   setApiConfig,
+  type UpdateCheckView,
 } from "./api/client";
+import { UpdateNotice } from "./components/UpdateNotice";
 import { FieldCatalogPage } from "./pages/FieldCatalogPage";
 import { ImportsReviewPage } from "./pages/ImportsReviewPage";
 import { ProductsPage } from "./pages/ProductsPage";
@@ -86,9 +88,29 @@ export function App() {
   const [connOpen, setConnOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [connectionError, setConnectionError] = useState("");
+  const [productLabel, setProductLabel] = useState<{ productId?: string; label: string } | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckView | null>(null);
+  const updates = useQuery({
+    queryKey: ["updates"],
+    queryFn: () => api.checkUpdates(),
+    retry: false,
+    staleTime: 3600000,
+    refetchOnWindowFocus: false,
+  });
+  const forcedUpdate = !!updateInfo?.has_update && updateInfo.force_update;
+  useEffect(() => {
+    // Keep an established gate during a transient network failure on recheck.
+    if (updates.data && updates.data.status !== "unavailable") setUpdateInfo(updates.data);
+  }, [updates.data]);
+  useEffect(() => {
+    if (forcedUpdate) {
+      setCommandOpen(false);
+      setConnOpen(false);
+    }
+  }, [forcedUpdate]);
   const navigate = (page: PageKey, productId?: string) => {
     const targetProduct =
-      productId || (page === "products" ? openProductId : undefined);
+      productId ?? (page === "products" ? openProductId : undefined);
     window.location.hash = `${page}${targetProduct ? `/${encodeURIComponent(targetProduct)}` : ""}`;
   };
   useEffect(() => {
@@ -105,12 +127,12 @@ export function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setCommandOpen((value) => !value);
+        if (!forcedUpdate) setCommandOpen((value) => !value);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [forcedUpdate]);
   useEffect(() => {
     void detectDesktopRuntime().then((info) => {
       if (info) {
@@ -127,6 +149,15 @@ export function App() {
     retry: false,
     refetchInterval: 30000,
   });
+  const readiness = useQuery({
+    queryKey: ["readyz"],
+    queryFn: api.readyz,
+    retry: false,
+    refetchInterval: 30000,
+  });
+  const dbConnected = readiness.isSuccess && readiness.data.status === "ready" &&
+    readiness.data.db === "connected";
+  const currentVersion = health.data?.version || readiness.data?.version || updateInfo?.current_version;
   const products = useQuery({
     queryKey: ["products"],
     queryFn: api.listProducts,
@@ -178,10 +209,14 @@ export function App() {
             <div className="brand-mark">
               <Box size={15} />
             </div>
-            <strong>SuperWiki</strong>
-            <span className="compact-brand">SW</span>
+            <div className="brand-copy">
+              <strong>SuperWiki</strong>
+              <span className="compact-brand">SW</span>
+              <span className="brand-version">
+                {currentVersion ? `v${currentVersion.replace(/^v/, "")}` : "—"}
+              </span>
+            </div>
           </div>
-          <span className="brand-subtitle">产品知识库</span>
         </div>
         <button
           className="command-trigger"
@@ -211,6 +246,14 @@ export function App() {
           ))}
         </nav>
         <div className="sidebar-footer">
+          <UpdateNotice
+            update={updateInfo}
+            onRecheck={async () => {
+              const result = await api.checkUpdates(true);
+              queryClient.setQueryData(["updates"], result);
+              return result;
+            }}
+          />
           <button
             className={`nav-btn ${route.page === "dashboard" ? "active" : ""}`}
             title="总览工作台"
@@ -233,16 +276,14 @@ export function App() {
             <PopoverTrigger asChild>
               <button
                 className="core-status"
-                title="本地核心连接设置"
-                aria-label="本地核心连接设置"
+                title={`${dbConnected ? "向量数据库已连接" : "向量数据库未连接"} · 核心服务连接设置`}
+                aria-label="核心服务连接设置"
               >
                 <span
-                  className={`dot ${health.isSuccess ? "dot-green" : "dot-red"}`}
+                  className={`dot ${dbConnected ? "dot-green" : "dot-red"}`}
                 />
                 <span>
-                  {health.isSuccess
-                    ? `本地核心已连接 · v${health.data.version}`
-                    : "本地核心未连接"}
+                  {dbConnected ? "向量数据库已连接" : "向量数据库未连接"}
                 </span>
               </button>
             </PopoverTrigger>
@@ -299,7 +340,13 @@ export function App() {
       <div className="main">
         <header className="topbar">
           <div className="breadcrumb">
-            我的知识库 <span>/</span> {PAGE_TITLES[route.page]}
+            {route.page === "products" && openProductId ? (
+              <>
+                <button className="breadcrumb-link" onClick={() => navigate("products", "")}>产品知识库</button>
+                <span>/</span>
+                {productLabel?.productId === openProductId ? productLabel.label : "产品详情"}
+              </>
+            ) : PAGE_TITLES[route.page]}
           </div>
           <div className="topbar-actions" ref={setActions} />
         </header>
@@ -317,6 +364,7 @@ export function App() {
                 {key === "products" && (
                   <ProductsPage
                     productId={openProductId}
+                    onProductLabelChange={setProductLabel}
                     onProductChange={(id) => {
                       setOpenProductId(id);
                       window.location.hash = `products${id ? `/${encodeURIComponent(id)}` : ""}`;

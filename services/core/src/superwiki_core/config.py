@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     storage_root: str = str(DEFAULT_STORAGE_ROOT)
     local_admin_token: str | None = None
     sql_echo: bool = False
+    github_repo: str = "fleixweb/superwiki"
+    update_check_enabled: bool = True
 
     # Embedding dual safeguard:
     # 1) cloud OpenAI-compatible API (optional, high precision, vendor-neutral)

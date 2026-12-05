@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -52,9 +52,11 @@ type ExtraField = { key: string; value: string; unit: string };
 export function ProductsPage({
   productId,
   onProductChange,
+  onProductLabelChange,
 }: {
   productId?: string;
   onProductChange: (id?: string) => void;
+  onProductLabelChange?: (value: { productId?: string; label: string }) => void;
 }) {
   const queryClient = useQueryClient();
   const { navigate } = useWorkspace();
@@ -168,6 +170,9 @@ export function ProductsPage({
     (p) => p.latest_status === "draft" && p.latest_version_id,
   );
   const detail = detailQuery.data;
+  useEffect(() => {
+    onProductLabelChange?.({ productId, label: detail?.model_code || detail?.display_name || "产品详情" });
+  }, [productId, detail?.model_code, detail?.display_name, onProductLabelChange]);
   const detailImages = extractImages(detail?.fields.images?.value);
   const detailGroups = useMemo(() => {
     if (!detail) return [];

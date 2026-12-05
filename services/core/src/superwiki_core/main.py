@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from superwiki_core import __version__
 from superwiki_core.api.admin import router as admin_router
 from superwiki_core.api.agent import router as agent_router
 from superwiki_core.api.assets import router as assets_router
@@ -18,7 +19,7 @@ from superwiki_core.infrastructure.db.session import get_db_session
 
 app = FastAPI(
     title="SuperWiki Core API",
-    version="0.1.0",
+    version=__version__,
 )
 
 app.add_middleware(
@@ -67,7 +68,7 @@ app.include_router(assets_router)
 
 @app.get("/healthz")
 async def healthz() -> dict[str, str]:
-    return {"status": "ok", "service": "superwiki-core", "version": "0.1.0"}
+    return {"status": "ok", "service": "superwiki-core", "version": __version__}
 
 
 @app.get("/readyz")
@@ -81,5 +82,5 @@ async def readyz(session: Annotated[AsyncSession, Depends(get_db_session)]) -> J
         )
     return JSONResponse(
         status_code=200,
-        content={"status": "ready", "db": "connected", "service": "superwiki-core", "version": "0.1.0"},
+        content={"status": "ready", "db": "connected", "service": "superwiki-core", "version": __version__},
     )

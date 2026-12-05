@@ -1,3 +1,22 @@
+export interface ReadinessView {
+  status: string;
+  db: string;
+  version: string;
+}
+
+export interface UpdateCheckView {
+  status: "ok" | "no_release" | "unavailable" | "disabled";
+  current_version: string;
+  latest_version: string | null;
+  has_update: boolean;
+  force_update: boolean;
+  release_name: string | null;
+  release_notes: string | null;
+  release_url: string | null;
+  published_at: string | null;
+  min_required_version?: string | null;
+}
+
 export interface FieldDefinitionItem {
   id: string;
   field_key: string;
@@ -364,6 +383,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   healthz: () => request<{ status: string; version: string }>("/healthz"),
+  readyz: () => request<ReadinessView>("/readyz"),
+  checkUpdates: (forceRefresh = false) => request<UpdateCheckView>(
+    `/api/v1/admin/updates/check${forceRefresh ? "?force_refresh=true" : ""}`,
+  ),
   listFields: () => request<FieldDefinitionItem[]>("/api/v1/admin/fields"),
   createField: (payload: Record<string, unknown>) =>
     request<FieldDefinitionItem>("/api/v1/admin/fields", {

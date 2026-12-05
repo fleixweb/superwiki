@@ -42,6 +42,7 @@ from superwiki_core.application.products import (
 )
 from superwiki_core.application.proposals import confirm_proposal_and_publish
 from superwiki_core.application.retrieval import unified_search
+from superwiki_core.application.updates import update_checker
 from superwiki_core.application.workflows import run_preset_workflow
 from superwiki_core.config import settings
 from superwiki_core.domain.enums import FieldGroup, FieldValueType
@@ -62,6 +63,14 @@ from superwiki_core.infrastructure.storage import LocalFileStorage
 
 router = APIRouter(prefix="/api/v1/admin", tags=["Admin"])
 _embedding_settings_lock = asyncio.Lock()
+
+
+@router.get("/updates/check")
+async def check_updates(
+    _actor: Annotated[ActorContext, Depends(require_admin_actor)],
+    force_refresh: bool = False,
+) -> dict[str, Any]:
+    return await update_checker.check(settings, force_refresh=force_refresh)
 
 
 class FieldCreatePayload(BaseModel):

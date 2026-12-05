@@ -184,7 +184,13 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 26px;
+  height: 36px;
+}
+.brand-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
 }
 .brand-line strong {
   font-size: 15px;
@@ -202,11 +208,11 @@ textarea {
   background: var(--sw-blue);
   color: white;
 }
-.brand-subtitle {
-  display: block;
-  font-size: 12px;
-  color: var(--sw-nav-subtitle);
-  margin-top: 9px;
+.brand-version {
+  font-family: var(--sw-font-mono);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--sw-nav-text);
 }
 .compact-brand {
   display: none;
@@ -325,6 +331,58 @@ textarea {
 }
 .breadcrumb span {
   margin: 0 4px;
+}
+.breadcrumb-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.breadcrumb-link:hover {
+  color: var(--sw-text);
+}
+.update-badge {
+  font-size: 12px;
+}
+.update-badge svg {
+  color: #a5adf0;
+}
+.update-version-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--sw-surface);
+  border: 1px solid var(--sw-line);
+  border-radius: 6px;
+  color: var(--sw-muted);
+}
+.update-minimum {
+  margin-left: auto;
+  font-size: 12px;
+}
+.update-release-name {
+  margin: 20px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.update-release-notes {
+  max-height: 220px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--sw-secondary);
+}
+.update-recheck-message {
+  color: var(--sw-muted);
+  font-size: 12px;
+  margin: 12px 0 0;
+}
+.update-dialog-footer {
+  flex-wrap: wrap;
 }
 .topbar-actions {
   display: flex;
@@ -2197,12 +2255,11 @@ tr:focus-within .hover-action,
     padding: 22px 12px;
   }
   .brand-line {
-    height: 24px;
+    height: 36px;
     justify-content: center;
   }
   .brand-mark,
-  .brand-line strong,
-  .brand-subtitle {
+  .brand-line strong {
     display: none;
   }
   .compact-brand {
@@ -2213,13 +2270,13 @@ tr:focus-within .hover-action,
     font-weight: 650;
   }
   .command-trigger {
-    top: 54px;
+    top: 70px;
     right: 21px;
     width: 22px;
     height: 18px;
   }
   .primary-nav {
-    margin-top: 30px;
+    margin-top: 40px;
     gap: 6px;
   }
   .nav-btn {

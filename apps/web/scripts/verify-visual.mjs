@@ -371,7 +371,7 @@ try {
       }
     }
     await page
-      .getByRole("button", { name: "本地核心连接设置", exact: true })
+      .getByRole("button", { name: "核心服务连接设置", exact: true })
       .click();
     assert.equal(
       await page
