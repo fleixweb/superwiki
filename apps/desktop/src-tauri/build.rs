@@ -4,6 +4,11 @@ fn main() {
     fn collect(root: &Path, directory: &Path, files: &mut Vec<(String, std::path::PathBuf)>) {
         for entry in fs::read_dir(directory).expect("read signed runtime") {
             let path = entry.expect("signed runtime entry").path();
+            if path.file_name().is_some_and(|name| name == "__pycache__")
+                || path.extension().is_some_and(|ext| ext == "pyc" || ext == "pyo")
+            {
+                continue;
+            }
             if path.is_dir() {
                 collect(root, &path, files);
             } else {

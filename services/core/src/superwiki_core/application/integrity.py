@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from superwiki_core import __version__
+from superwiki_core.application.build_files import collect_build_files
 from superwiki_core.config import Settings
 
 # Official release trust anchor. Never put a private key here.
@@ -63,11 +64,7 @@ def inspect_build(root: Path) -> dict[str, Any]:
         if not isinstance(hashes, dict) or not hashes:
             return result
         result["mismatch_scope"] = "files"
-        core = root / "services/core/src/superwiki_core"
-        web = root / "apps/web/dist"
-        actual = {file.relative_to(root).as_posix() for file in core.rglob("*.py")}
-        actual.update(file.relative_to(root).as_posix() for file in (web / "assets").rglob("*") if file.is_file())
-        actual.add("apps/web/dist/index.html")
+        actual = {file.relative_to(root).as_posix() for file in collect_build_files(root)}
         if set(hashes) != actual:
             return result
         for relative, digest in hashes.items():

@@ -40,8 +40,9 @@ const MCP_TOOL_LIST = [
     desc: "遇到资料里的品类专属参数（如 OEM 零件号、适配机型）时自动新增自定义字段",
   },
   { name: "search_products", desc: "按关键词、型号或语义混合检索已发布产品" },
+  { name: "get_product", desc: "读取产品详情与当前正式版本" },
   { name: "compare_products", desc: "对比多个型号规格参数与差异" },
-  { name: "match_requirement", desc: "按客户硬性规格要求筛选达标型号" },
+  { name: "match_requirements", desc: "按客户硬性规格要求筛选达标型号" },
   {
     name: "run_workflow",
     desc: "生成询盘回复、方案对比表、报价初稿等预设输出",

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from superwiki_core.application.build_files import collect_build_files
 
 
 def sign_build(root: Path, *, git_commit: str, output_root: Path | None = None) -> dict:
@@ -22,10 +23,11 @@ def sign_build(root: Path, *, git_commit: str, output_root: Path | None = None) 
         raise TypeError("Build signing requires an Ed25519 private key")
     core = root / "services/core/src/superwiki_core"
     web = root / "apps/web/dist"
-    files = [web / "index.html", *sorted((web / "assets").rglob("*")), *sorted(core.rglob("*.py"))]
-    files = [file for file in files if file.is_file()]
-    if not (web / "index.html").is_file() or not any(file.suffix == ".py" for file in files):
-        raise ValueError("Build the frontend and provide core sources before signing")
+    files = collect_build_files(root)
+    required = [web / "index.html", core / "__init__.py", core / "seed/default_fields.json",
+                root / "services/core/alembic.ini", root / "services/core/migrations/env.py"]
+    if any(file not in files for file in required):
+        raise ValueError("Build the frontend and provide core sources, seeds and migrations before signing")
     # Read the package version without importing modules from the signed build.
     import ast
     assignments = ast.parse((core / "__init__.py").read_text(encoding="utf-8")).body

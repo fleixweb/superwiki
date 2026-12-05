@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
 
 import pytest
@@ -56,7 +57,13 @@ async def test_mcp_server_registers_contract_tools_without_self_publish() -> Non
         "push_import_candidates",
         "create_proposal",
     }
-    assert expected.issubset(tool_names)
+    assert expected == tool_names
+    settings_page = (Path(__file__).resolve().parents[3] /
+                     "apps/web/src/pages/SettingsMcpPage.tsx").read_text(encoding="utf-8")
+    tool_list = settings_page.split("const MCP_TOOL_LIST = [", 1)[1].split("];", 1)[0]
+    listed_names = re.findall(r'name: "([a-z_]+)"', tool_list)
+    assert len(listed_names) == len(tool_names) == 11
+    assert set(listed_names) == tool_names
     # Must never expose direct publish or outbound email tools to agents
     assert "publish_product_version" not in tool_names
     assert "send_sales_email" not in tool_names

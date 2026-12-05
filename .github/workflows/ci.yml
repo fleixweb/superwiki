@@ -71,6 +71,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Build frontend for the signed runtime startup smoke test
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @superwiki/web build
+
+      - uses: dtolnay/rust-toolchain@stable
+
       - name: Install uv
         uses: astral-sh/setup-uv@v5
         with:
@@ -91,3 +105,6 @@ jobs:
 
       - name: Run PostgreSQL integration & idempotent seed tests
         run: uv run --project services/core pytest -c services/core/pyproject.toml services/core/tests
+
+      - name: Verify signed Rust extraction and released core startup
+        run: uv run --project services/core python scripts/verify_signed_runtime.py
