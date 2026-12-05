@@ -32,6 +32,7 @@ from superwiki_core.application.indexing import (
     ensure_active_embedding_profile,
     rebuild_all_published_indexes,
 )
+from superwiki_core.application.integrity import build_root, inspect_build
 from superwiki_core.application.products import (
     create_product_draft,
     get_internal_only_field_keys,
@@ -42,6 +43,8 @@ from superwiki_core.application.products import (
 )
 from superwiki_core.application.proposals import confirm_proposal_and_publish
 from superwiki_core.application.retrieval import unified_search
+from superwiki_core.application.runtime_settings import telemetry_preferences, update_telemetry
+from superwiki_core.application.telemetry import telemetry
 from superwiki_core.application.updates import update_checker
 from superwiki_core.application.workflows import run_preset_workflow
 from superwiki_core.config import settings
@@ -71,6 +74,36 @@ async def check_updates(
     force_refresh: bool = False,
 ) -> dict[str, Any]:
     return await update_checker.check(settings, force_refresh=force_refresh)
+
+
+class TelemetrySettingsPayload(BaseModel):
+    telemetry_enabled: bool | None = None
+    integrity_reporting_enabled: bool | None = None
+    reset_install_id: bool = False
+
+
+def _telemetry_settings_view() -> dict[str, Any]:
+    return {"runtime_mode": settings.runtime_mode, "telemetry_supported": settings.runtime_mode == "desktop",
+            **telemetry_preferences(settings), "build_info": inspect_build(build_root(settings))}
+
+
+@router.get("/settings/telemetry")
+async def get_telemetry_settings(
+    _actor: Annotated[ActorContext, Depends(require_admin_actor)],
+) -> dict[str, Any]:
+    return await run_in_threadpool(_telemetry_settings_view)
+
+
+@router.put("/settings/telemetry")
+async def put_telemetry_settings(
+    payload: TelemetrySettingsPayload,
+    _actor: Annotated[ActorContext, Depends(require_admin_actor)],
+) -> dict[str, Any]:
+    telemetry.clear()
+    await run_in_threadpool(update_telemetry, settings,
+                            payload.model_dump(exclude_none=True, exclude={"reset_install_id"}),
+                            reset_install_id=payload.reset_install_id)
+    return await run_in_threadpool(_telemetry_settings_view)
 
 
 class FieldCreatePayload(BaseModel):

@@ -10,6 +10,7 @@ from superwiki_core.application.audit import record_audit
 from superwiki_core.application.auth import ActorContext
 from superwiki_core.application.errors import DomainServiceError
 from superwiki_core.application.fields import get_latest_field_definition
+from superwiki_core.application.telemetry import telemetry_operation
 from superwiki_core.domain.enums import FieldValueType, ProductVersionStatus
 from superwiki_core.domain.fields import FieldValidationError, validate_and_normalize_value
 from superwiki_core.infrastructure.db.base import utcnow
@@ -159,6 +160,7 @@ async def build_schema_snapshot_for_version(
     return {"fields": snapshot_fields}
 
 
+@telemetry_operation("product_created", "core")
 async def create_product_draft(
     session: AsyncSession,
     *,

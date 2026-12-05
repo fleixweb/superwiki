@@ -81,7 +81,7 @@ fn configure_portable_pg(pg_data_dir: &Path, port: u16) -> std::io::Result<()> {
 }
 
 impl ProcessSupervisor {
-    pub fn bootstrap(app_data_dir: PathBuf) -> Self {
+    pub fn bootstrap(app_data_dir: PathBuf, signed_runtime: Option<PathBuf>) -> Self {
         let _ = fs::create_dir_all(&app_data_dir);
         let pg_data_dir = app_data_dir.join("pgdata");
         let storage_dir = app_data_dir.join("storage");
@@ -156,16 +156,22 @@ impl ProcessSupervisor {
                 notes.push("pg_ctl start failed".to_string());
             }
         } else {
-            notes.push("SUPERWIKI_PG_BIN_DIR not set; running in external backend mode".to_string());
+            notes
+                .push("SUPERWIKI_PG_BIN_DIR not set; running in external backend mode".to_string());
         }
 
         // 2. Start managed local Python FastAPI + Worker if runtime path is configured
         let mut api_child: Option<Child> = None;
         if let Ok(python_bin) = std::env::var("SUPERWIKI_PYTHON_BIN") {
-            let db_url = format!(
-                "postgresql+asyncpg://superwiki_local@127.0.0.1:{pg_port}/postgres"
-            );
-            match Command::new(python_bin)
+            let db_url =
+                format!("postgresql+asyncpg://superwiki_local@127.0.0.1:{pg_port}/postgres");
+            let mut command = Command::new(python_bin);
+            if let Some(ref root) = signed_runtime {
+                command
+                    .env("SUPERWIKI_BUILD_ROOT", root)
+                    .env("PYTHONPATH", root.join("services/core/src"));
+            }
+            match command
                 .args([
                     "-m",
                     "superwiki_core.desktop_runner",
@@ -177,7 +183,10 @@ impl ProcessSupervisor {
                 .env("SUPERWIKI_RUNTIME_MODE", "desktop")
                 .env("SUPERWIKI_LOCAL_ADMIN_TOKEN", &local_admin_token)
                 .env("SUPERWIKI_DATABASE_URL", db_url)
-                .env("SUPERWIKI_STORAGE_ROOT", storage_dir.to_string_lossy().as_ref())
+                .env(
+                    "SUPERWIKI_STORAGE_ROOT",
+                    storage_dir.to_string_lossy().as_ref(),
+                )
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
@@ -232,7 +241,13 @@ impl ProcessSupervisor {
         if let Some(ref bin_dir) = self.pg_bin_dir {
             let pg_ctl = exe_path(bin_dir, "pg_ctl");
             let _ = Command::new(pg_ctl)
-                .args(["-D", &self.pg_data_dir.to_string_lossy(), "-m", "fast", "stop"])
+                .args([
+                    "-D",
+                    &self.pg_data_dir.to_string_lossy(),
+                    "-m",
+                    "fast",
+                    "stop",
+                ])
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())

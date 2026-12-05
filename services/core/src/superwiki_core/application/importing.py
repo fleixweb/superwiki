@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import statistics
+import time
 import uuid
 from dataclasses import asdict
 from datetime import timedelta
@@ -15,6 +16,7 @@ from superwiki_core.application.audit import record_audit
 from superwiki_core.application.auth import ActorContext
 from superwiki_core.application.errors import DomainServiceError
 from superwiki_core.application.products import create_product_draft, publish_product_version
+from superwiki_core.application.telemetry import file_size_bucket, telemetry
 from superwiki_core.domain.enums import CandidateReviewStatus, ImportJobStatus
 from superwiki_core.domain.units import UnitConversionError, convert_to_standard
 from superwiki_core.infrastructure.db.base import utcnow
@@ -284,6 +286,7 @@ async def submit_file_import_job(
         action="submit_file_import",
         metadata={"source_type": source_type, "filename": filename, "task_id": str(task.id)},
     )
+    telemetry.record("document_imported", {"file_type": source_type, "file_size_bucket": file_size_bucket(len(data)), "success": True})
     return job, task, True
 
 
@@ -329,10 +332,13 @@ async def process_next_import_task(
         await mark_task_failed(session, task.id, error_code="JOB_NOT_FOUND", error_detail="ImportJob missing.")
         return task
 
+    started = time.monotonic()
+    parse_size = "unknown"
     try:
         if not job.source_storage_key:
             raise ValueError("ImportJob has no source_storage_key.")
         raw_bytes = storage.read_bytes(job.source_storage_key)
+        parse_size = file_size_bucket(len(raw_bytes))
 
         if job.source_type == "csv":
             parsed = await asyncio.to_thread(parse_csv_bytes, raw_bytes, job.source_label)
@@ -360,6 +366,8 @@ async def process_next_import_task(
         job.error_detail = None
         await mark_task_succeeded(session, task.id, result={"candidate_count": len(parsed)})
         await session.flush()
+        telemetry.record("document_parsed", {"file_type": job.source_type, "file_size_bucket": parse_size,
+                         "duration_ms": (time.monotonic() - started) * 1000, "success": True})
     except Exception as exc:  # noqa: BLE001
         job.status = ImportJobStatus.FAILED.value
         job.retry_count += 1
@@ -367,6 +375,9 @@ async def process_next_import_task(
         job.error_detail = str(exc)
         await mark_task_failed(session, task.id, error_code="PARSE_FAILED", error_detail=str(exc))
         await session.flush()
+        telemetry.record("document_parsed", {"file_type": job.source_type, "file_size_bucket": parse_size,
+                         "duration_ms": (time.monotonic() - started) * 1000, "success": False})
+        telemetry.record("core_error", {"error_code": "PARSE_FAILED", "component": "import"})
 
     return task
 

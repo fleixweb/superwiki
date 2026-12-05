@@ -4,6 +4,19 @@ export interface ReadinessView {
   version: string;
 }
 
+export interface TelemetrySettingsView {
+  runtime_mode: "desktop" | "self_hosted";
+  telemetry_supported: boolean;
+  telemetry_enabled: boolean;
+  integrity_reporting_enabled: boolean;
+  anonymous_install_id: string | null;
+  build_info: {
+    build_type: "official_release" | "source_build" | "custom_build";
+    build_id: string | null;
+    integrity_status: "verified" | "unsigned_source" | "modified";
+  };
+}
+
 export interface UpdateCheckView {
   status: "ok" | "no_release" | "unavailable" | "disabled";
   current_version: string;
@@ -382,6 +395,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  getTelemetrySettings: () => request<TelemetrySettingsView>("/api/v1/admin/settings/telemetry"),
+  updateTelemetrySettings: (payload: { telemetry_enabled?: boolean; integrity_reporting_enabled?: boolean; reset_install_id?: boolean }) =>
+    request<TelemetrySettingsView>("/api/v1/admin/settings/telemetry", { method: "PUT", body: JSON.stringify(payload) }),
   healthz: () => request<{ status: string; version: string }>("/healthz"),
   readyz: () => request<ReadinessView>("/readyz"),
   checkUpdates: (forceRefresh = false) => request<UpdateCheckView>(

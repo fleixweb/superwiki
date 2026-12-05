@@ -17,6 +17,7 @@ from superwiki_core.application.products import (
     get_internal_only_field_keys,
     get_published_product_detail,
 )
+from superwiki_core.application.telemetry import telemetry_operation
 from superwiki_core.domain.enums import FieldValueType, ProductVersionStatus, RelationStatus
 from superwiki_core.domain.fields import NormalizedFieldValue, compare_field_values
 from superwiki_core.domain.requirements import evaluate_conditions
@@ -222,6 +223,7 @@ def _field_evidence(
     return [entry for _, _, entry in candidates[:8]]
 
 
+@telemetry_operation("search_performed", "search")
 async def unified_search(
     session: AsyncSession,
     *,

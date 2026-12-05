@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Fleix
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 from __future__ import annotations
 
 import asyncio
@@ -9,6 +11,7 @@ from typing import Any
 import httpx
 
 from superwiki_core import __version__
+from superwiki_core.application.telemetry import update_parameters
 from superwiki_core.config import Settings
 
 _VERSION = re.compile(
@@ -58,7 +61,7 @@ class UpdateChecker:
     ) -> None:
         self._client = client
         self._clock = clock
-        self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._cache: dict[tuple[str, str | None, str], tuple[float, dict[str, Any]]] = {}
         self._lock = asyncio.Lock()
 
     async def check(self, cfg: Settings, *, force_refresh: bool = False) -> dict[str, Any]:
@@ -79,17 +82,18 @@ class UpdateChecker:
         repo = cfg.github_repo.strip()
         if not _REPO.fullmatch(repo):
             return result
+        cache_key = (repo, cfg.update_service_url, cfg.runtime_mode)
 
         async with self._lock:
-            cached = self._cache.get(repo)
+            cached = self._cache.get(cache_key)
             if not force_refresh and cached and self._clock() - cached[0] < 3600:
                 return dict(cached[1])
             try:
                 if self._client is not None:
-                    response = await self._request(self._client, repo)
+                    response = await self._request(self._client, repo, cfg)
                 else:
                     async with httpx.AsyncClient() as client:
-                        response = await self._request(client, repo)
+                        response = await self._request(client, repo, cfg)
                 if response.status_code == 404:
                     result["status"] = "no_release"
                 else:
@@ -98,11 +102,24 @@ class UpdateChecker:
             except (httpx.HTTPError, ValueError, TypeError):
                 # An offline or malformed response must never introduce an update gate.
                 pass
-            self._cache[repo] = (self._clock(), result)
+            self._cache[cache_key] = (self._clock(), result)
             return dict(result)
 
     @staticmethod
-    async def _request(client: httpx.AsyncClient, repo: str) -> httpx.Response:
+    async def _request(client: httpx.AsyncClient, repo: str, cfg: Settings) -> httpx.Response:
+        if cfg.update_service_url and repo == "fleixweb/superwiki":
+            try:
+                params = await asyncio.to_thread(update_parameters, cfg)
+                response = await client.get(cfg.update_service_url, params=params, timeout=4.0)
+                # A valid JSON 404 means no Release; HTML 404 means an undeployed route.
+                if response.is_success:
+                    payload = response.json()
+                    if isinstance(payload, dict) and isinstance(payload.get("tag_name"), str):
+                        return response
+                elif response.status_code == 404 and "json" in response.headers.get("content-type", ""):
+                    return response
+            except (httpx.HTTPError, OSError, ValueError):
+                pass
         return await client.get(
             f"https://api.github.com/repos/{repo}/releases/latest",
             headers={"Accept": "application/vnd.github+json", "User-Agent": "SuperWiki"},

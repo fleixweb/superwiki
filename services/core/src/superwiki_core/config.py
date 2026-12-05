@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     sql_echo: bool = False
     github_repo: str = "fleixweb/superwiki"
     update_check_enabled: bool = True
+    update_service_url: str | None = "https://superwiki.notedock.xyz/v1/apps/superwiki/check"
+    telemetry_events_url: str | None = "https://superwiki.notedock.xyz/v1/apps/superwiki/events"
+    build_root: str | None = None
 
     # Embedding dual safeguard:
     # 1) cloud OpenAI-compatible API (optional, high precision, vendor-neutral)

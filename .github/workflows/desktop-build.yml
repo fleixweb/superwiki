@@ -6,6 +6,8 @@ on:
     paths:
       - "apps/desktop/**"
       - "apps/web/**"
+      - "services/core/**"
+      - "scripts/sign_build_manifest.py"
       - ".github/workflows/desktop-build.yml"
   workflow_dispatch:
 
@@ -39,6 +41,27 @@ jobs:
         uses: swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Sign official frontend and core manifest when a signing secret is configured
+        shell: bash
+        env:
+          SUPERWIKI_BUILD_SIGNING_PRIVATE_KEY: ${{ secrets.SUPERWIKI_BUILD_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "$SUPERWIKI_BUILD_SIGNING_PRIVATE_KEY" ]; then
+            SIGNED_RUNTIME="$RUNNER_TEMP/superwiki-signed-runtime"
+            uv run --project services/core python scripts/sign_build_manifest.py --output-root "$SIGNED_RUNTIME"
+            echo "SUPERWIKI_SIGNED_RUNTIME_ROOT=$SIGNED_RUNTIME" >> "$GITHUB_ENV"
+            cp "$SIGNED_RUNTIME/build-manifest.json" apps/web/dist/build-manifest.json
+            cp "$SIGNED_RUNTIME/build-manifest.sig" apps/web/dist/build-manifest.sig
+          else
+            echo "No official signing key configured; building an unsigned source build."
+          fi
 
       - name: Build Tauri v2 desktop binary (release with embedded frontend)
         working-directory: apps/desktop/src-tauri

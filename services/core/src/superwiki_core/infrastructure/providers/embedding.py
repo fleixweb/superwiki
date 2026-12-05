@@ -12,6 +12,8 @@ from typing import Any, Protocol
 
 import httpx
 
+from superwiki_core.application.telemetry import telemetry_operation
+
 
 class EmbeddingProvider(Protocol):
     @property
@@ -74,6 +76,7 @@ class OpenAICompatibleEmbeddingProvider:
     def dimensions(self) -> int:
         return self._dimensions
 
+    @telemetry_operation("embedding_completed", "embedding")
     async def embed_texts(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
@@ -170,6 +173,7 @@ class IdleReleasingLocalOnnxEmbeddingProvider:
                 self._model = None
                 gc.collect()
 
+    @telemetry_operation("embedding_completed", "embedding")
     async def embed_texts(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []

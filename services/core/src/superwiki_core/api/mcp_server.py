@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import asynccontextmanager
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
@@ -21,6 +22,7 @@ from superwiki_core.application.retrieval import (
     match_customer_requirements,
     unified_search,
 )
+from superwiki_core.application.telemetry import telemetry
 from superwiki_core.application.workflows import run_preset_workflow
 from superwiki_core.domain.enums import FieldGroup, FieldValueType
 from superwiki_core.infrastructure.db.models.product import (
@@ -42,7 +44,16 @@ _MCP_INSTRUCTIONS = (
     "All writes create reviewable proposals or import candidates; remind the user to click Confirm in the SuperWiki UI to publish."
 )
 
-mcp = MCPServer("SuperWiki", instructions=_MCP_INSTRUCTIONS)
+@asynccontextmanager
+async def _mcp_lifespan(_server):
+    await telemetry.started("mcp_connected")
+    try:
+        yield {}
+    finally:
+        await telemetry.close()
+
+
+mcp = MCPServer("SuperWiki", instructions=_MCP_INSTRUCTIONS, lifespan=_mcp_lifespan)
 
 
 def _default_local_agent_actor() -> ActorContext:

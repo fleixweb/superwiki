@@ -10,6 +10,11 @@ from fastapi.testclient import TestClient
 from superwiki_core.config import Settings
 
 
+@pytest.fixture(autouse=True)
+def direct_github_for_release_unit_tests(monkeypatch):
+    monkeypatch.setenv("SUPERWIKI_UPDATE_SERVICE_URL", "")
+
+
 def release(version: str = "v0.2.0", body: str = "Improved product review.") -> dict[str, Any]:
     return {
         "tag_name": version,

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Fleix
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -96,6 +98,10 @@ export function App() {
     retry: false,
     staleTime: 3600000,
     refetchOnWindowFocus: false,
+  });
+  const buildSettings = useQuery({
+    queryKey: ["telemetry-settings"], queryFn: api.getTelemetrySettings,
+    retry: false, staleTime: 60000,
   });
   const forcedUpdate = !!updateInfo?.has_update && updateInfo.force_update;
   useEffect(() => {
@@ -350,6 +356,12 @@ export function App() {
           </div>
           <div className="topbar-actions" ref={setActions} />
         </header>
+        {buildSettings.data?.build_info.build_type === "custom_build" && (
+          <div className="integrity-notice" role="status">
+            检测到非官方修改版本，请注意数据安全。SuperWiki 个人桌面版官方免费获取：
+            <a href="https://github.com/fleixweb/superwiki" target="_blank" rel="noopener noreferrer">github.com/fleixweb/superwiki</a>
+          </div>
+        )}
         <main id="workspace-main" className="content" tabIndex={-1}>
           {PAGE_KEYS.filter((key) => visited.has(key)).map((key) => (
             <WorkspaceContext.Provider

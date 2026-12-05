@@ -1,4 +1,5 @@
 mod pg_port;
+mod signed_runtime;
 mod supervisor;
 
 use std::sync::Mutex;
@@ -25,7 +26,8 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("superwiki-desktop"));
-            let sup = ProcessSupervisor::bootstrap(data_dir);
+            let signed_runtime = signed_runtime::materialize(&data_dir)?;
+            let sup = ProcessSupervisor::bootstrap(data_dir, signed_runtime);
             app.manage(AppSupervisorState(Mutex::new(sup)));
             Ok(())
         })

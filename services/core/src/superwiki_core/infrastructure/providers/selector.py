@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from superwiki_core.application.runtime_settings import merge_runtime_settings
 from superwiki_core.config import Settings, settings
 from superwiki_core.infrastructure.providers.embedding import (
     EmbeddingProvider,
@@ -220,12 +220,8 @@ def update_embedding_settings(
                     val = stripped
             setattr(target_cfg, key, val)
 
-    path = _runtime_settings_path(target_cfg)
-    path.parent.mkdir(parents=True, exist_ok=True)
     payload = {key: getattr(target_cfg, key) for key in _EMBEDDING_PERSIST_KEYS}
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    if os.name == "posix":
-        path.chmod(0o600)
+    merge_runtime_settings(target_cfg, payload)
 
     if cfg is None:
         reset_embedding_selection_cache()

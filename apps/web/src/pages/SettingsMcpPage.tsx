@@ -6,6 +6,7 @@ import {
   type EmbeddingSettingsView,
 } from "../api/client";
 import { PageActions } from "../components/Workspace";
+import { TelemetrySettings } from "../components/TelemetrySettings";
 import { buildMcpSnippet, type McpClientKey } from "../lib/mcp-config";
 
 const CLOUD_PRESETS = [
@@ -241,6 +242,7 @@ export function SettingsMcpPage() {
         </div>
       )}
 
+      <TelemetrySettings />
       <section className="settings-section">
         <div className="settings-section-head">
           <h3>Embedding 检索</h3>

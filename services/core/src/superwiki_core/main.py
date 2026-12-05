@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request
@@ -15,11 +16,23 @@ from superwiki_core.api.agent import router as agent_router
 from superwiki_core.api.assets import router as assets_router
 from superwiki_core.application.auth import AuthError
 from superwiki_core.application.errors import DomainServiceError
+from superwiki_core.application.telemetry import telemetry
 from superwiki_core.infrastructure.db.session import get_db_session
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await telemetry.started()
+    try:
+        yield
+    finally:
+        await telemetry.close()
+
 
 app = FastAPI(
     title="SuperWiki Core API",
     version=__version__,
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -50,6 +63,7 @@ async def auth_error_handler(_request: Request, exc: AuthError) -> JSONResponse:
 
 @app.exception_handler(DomainServiceError)
 async def domain_error_handler(_request: Request, exc: DomainServiceError) -> JSONResponse:
+    telemetry.record("core_error", {"error_code": exc.code, "component": "api"})
     return JSONResponse(
         status_code=exc.status_code,
         content={
@@ -59,6 +73,13 @@ async def domain_error_handler(_request: Request, exc: DomainServiceError) -> JS
             "details": exc.details,
         },
     )
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(_request: Request, _exc: Exception) -> JSONResponse:
+    telemetry.record("core_error", {"error_code": "INTERNAL_ERROR", "component": "api"})
+    return JSONResponse(status_code=500, content={"code": "INTERNAL_ERROR",
+                        "message": "An unexpected core error occurred.", "request_id": str(uuid.uuid4())})
 
 
 app.include_router(admin_router)
