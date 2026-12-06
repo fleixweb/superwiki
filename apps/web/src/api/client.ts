@@ -8,6 +8,7 @@ export interface TelemetrySettingsView {
   runtime_mode: "desktop" | "self_hosted";
   telemetry_supported: boolean;
   telemetry_enabled: boolean;
+  hardware_telemetry_enabled: boolean;
   integrity_reporting_enabled: boolean;
   anonymous_install_id: string | null;
   build_info: {
@@ -396,7 +397,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   getTelemetrySettings: () => request<TelemetrySettingsView>("/api/v1/admin/settings/telemetry"),
-  updateTelemetrySettings: (payload: { telemetry_enabled?: boolean; integrity_reporting_enabled?: boolean; reset_install_id?: boolean }) =>
+  updateTelemetrySettings: (payload: { telemetry_enabled?: boolean; hardware_telemetry_enabled?: boolean; integrity_reporting_enabled?: boolean; reset_install_id?: boolean }) =>
     request<TelemetrySettingsView>("/api/v1/admin/settings/telemetry", { method: "PUT", body: JSON.stringify(payload) }),
   healthz: () => request<{ status: string; version: string }>("/healthz"),
   readyz: () => request<ReadinessView>("/readyz"),

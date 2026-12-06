@@ -42,7 +42,8 @@ def merge_runtime_settings(cfg: Settings, updates: dict[str, Any]) -> dict[str, 
 
 def telemetry_preferences(cfg: Settings) -> dict[str, Any]:
     if cfg.runtime_mode != "desktop":
-        return {"telemetry_enabled": False, "integrity_reporting_enabled": False, "anonymous_install_id": None}
+        return {"telemetry_enabled": False, "hardware_telemetry_enabled": False,
+                "integrity_reporting_enabled": False, "anonymous_install_id": None}
     with _lock:
         raw = read_runtime_settings(cfg)
         identity = raw.get("anonymous_install_id")
@@ -51,6 +52,7 @@ def telemetry_preferences(cfg: Settings) -> dict[str, Any]:
         except ValueError:
             valid_id = False
         prefs = {"telemetry_enabled": raw.get("telemetry_enabled", True) is True,
+                 "hardware_telemetry_enabled": raw.get("hardware_telemetry_enabled", True) is True,
                  "integrity_reporting_enabled": raw.get("integrity_reporting_enabled", True) is True,
                  "anonymous_install_id": identity if valid_id else str(uuid.uuid4())}
         if any(key not in raw for key in prefs) or not valid_id:
@@ -65,7 +67,7 @@ def update_telemetry(
         return telemetry_preferences(cfg)
     with _lock:
         prefs = telemetry_preferences(cfg)
-        for key in ("telemetry_enabled", "integrity_reporting_enabled"):
+        for key in ("telemetry_enabled", "hardware_telemetry_enabled", "integrity_reporting_enabled"):
             if key in updates and isinstance(updates[key], bool):
                 prefs[key] = updates[key]
         if reset_install_id:

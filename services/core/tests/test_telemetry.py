@@ -14,8 +14,8 @@ from superwiki_core.config import Settings
 @pytest.mark.parametrize(
     ("cores", "expected"),
     [(None, "unknown"), (0, "unknown"), (1, "<=4"), (4, "<=4"),
-     (5, "6-8"), (6, "6-8"), (8, "6-8"), (9, "12+"),
-     (10, "12+"), (11, "12+"), (12, "12+"), (16, "12+")],
+     (5, "5-8"), (6, "5-8"), (8, "5-8"), (9, "9-12"),
+     (10, "9-12"), (11, "9-12"), (12, "9-12"), (14, "unknown"), (16, "16+")],
 )
 def test_cpu_buckets_cover_all_positive_core_counts(
     monkeypatch: pytest.MonkeyPatch, cores: int | None, expected: str,
@@ -24,7 +24,7 @@ def test_cpu_buckets_cover_all_positive_core_counts(
 
     monkeypatch.setattr(telemetry.os, "cpu_count", lambda: cores)
     monkeypatch.setattr(telemetry, "_physical_memory", lambda: None)
-    assert telemetry.coarse_environment()["cpu_cores_bucket"] == expected
+    assert telemetry.cpu_cores_bucket(cores) == expected
 
 
 def test_telemetry_settings_persist_and_preserve_embedding(tmp_path: Path) -> None:
@@ -35,11 +35,14 @@ def test_telemetry_settings_persist_and_preserve_embedding(tmp_path: Path) -> No
     first = telemetry_preferences(cfg)
     assert uuid.UUID(first["anonymous_install_id"]).version == 4
     assert first["telemetry_enabled"] is True
-    update_telemetry(cfg, {"telemetry_enabled": False, "integrity_reporting_enabled": False})
+    assert first["hardware_telemetry_enabled"] is True
+    update_telemetry(cfg, {"telemetry_enabled": False, "hardware_telemetry_enabled": False,
+                           "integrity_reporting_enabled": False})
     update_embedding_settings({"embedding_mode": "none"}, cfg=cfg)
     same = telemetry_preferences(cfg)
     assert same["anonymous_install_id"] == first["anonymous_install_id"]
     assert same["telemetry_enabled"] is False
+    assert same["hardware_telemetry_enabled"] is False
     new = update_telemetry(cfg, {}, reset_install_id=True)
     assert new["anonymous_install_id"] != first["anonymous_install_id"]
     payload = json.loads((tmp_path / "runtime_settings.json").read_text())
@@ -48,31 +51,58 @@ def test_telemetry_settings_persist_and_preserve_embedding(tmp_path: Path) -> No
         assert stat.S_IMODE((tmp_path / "runtime_settings.json").stat().st_mode) == 0o600
 
 
-def test_self_hosted_never_creates_identity_or_environment(tmp_path: Path) -> None:
+def test_self_hosted_never_creates_identity_or_environment(tmp_path: Path, monkeypatch) -> None:
+    from superwiki_core.application import telemetry
     from superwiki_core.application.runtime_settings import telemetry_preferences, update_telemetry
     from superwiki_core.application.telemetry import update_parameters
 
     cfg = Settings(storage_root=str(tmp_path), runtime_mode="self_hosted", _env_file=None)
+    monkeypatch.setattr(telemetry, "hardware_profile", lambda: pytest.fail("Hosted mode collected hardware"))
     assert telemetry_preferences(cfg)["anonymous_install_id"] is None
+    assert telemetry_preferences(cfg)["hardware_telemetry_enabled"] is False
     update_telemetry(cfg, {"telemetry_enabled": True}, reset_install_id=True)
     assert update_parameters(cfg) == {}
     assert not (tmp_path / "runtime_settings.json").exists()
 
 
-def test_update_parameters_are_coarse_and_switches_control_payload(tmp_path: Path) -> None:
+def test_update_parameters_are_coarse_and_switches_control_payload(tmp_path: Path, monkeypatch) -> None:
+    from superwiki_core.application import telemetry
     from superwiki_core.application.runtime_settings import update_telemetry
     from superwiki_core.application.telemetry import update_parameters
 
     cfg = Settings(storage_root=str(tmp_path), _env_file=None)
+    profile = {"os": "linux", "arch": "x64", "os_version": "Ubuntu 24.04", "cpu_vendor": "Intel",
+               "cpu_model": "Core i7", "cpu_cores": 10, "cpu_cores_bucket": "9-12", "ram_gb": 32,
+               "ram_bucket": "32GB+", "gpu_vendor": "NVIDIA", "gpu_model": "RTX 40", "disk_type": "SSD"}
+    monkeypatch.setattr(telemetry, "hardware_profile", lambda: profile)
     params = update_parameters(cfg)
-    assert set(params) == {"v", "id", "mode", "os", "arch", "ram_bucket", "cpu_cores_bucket",
-                           "build_type", "integrity_status"}
+    assert set(params) == {"v", "id", "mode", "build_type", "integrity_status", *profile}
+    assert params["cpu_cores"] == "10"
     assert params["os"] in {"linux", "windows", "macos"}
     assert params["ram_bucket"] in {"<=8GB", "16GB", "32GB+", "unknown"}
     update_telemetry(cfg, {"integrity_reporting_enabled": False})
     assert "build_type" not in update_parameters(cfg)
-    update_telemetry(cfg, {"telemetry_enabled": False})
+    update_telemetry(cfg, {"hardware_telemetry_enabled": False})
+    monkeypatch.setattr(telemetry, "hardware_profile", lambda: pytest.fail("Disabled hardware was collected"))
+    assert set(update_parameters(cfg)) == {"v", "mode", "id"}
+    update_telemetry(cfg, {"hardware_telemetry_enabled": True, "telemetry_enabled": False})
     assert update_parameters(cfg) == {}
+
+
+def test_consent_revoked_during_first_probe_discards_prepared_parameters(tmp_path: Path, monkeypatch) -> None:
+    from superwiki_core.application import telemetry
+    from superwiki_core.application.runtime_settings import update_telemetry
+
+    cfg = Settings(storage_root=str(tmp_path), _env_file=None)
+
+    def profile():
+        update_telemetry(cfg, {"hardware_telemetry_enabled": False})
+        return {"os": "linux", "cpu_model": "Core i7"}
+
+    monkeypatch.setattr(telemetry, "hardware_profile", profile)
+    assert telemetry.update_parameters(cfg) == {}
+    params = telemetry.update_parameters(cfg)
+    assert set(params) == {"v", "mode", "id", "build_type", "integrity_status"}
 
 
 @pytest.mark.asyncio
@@ -238,15 +268,18 @@ def test_telemetry_api_auth_preferences_and_reset(tmp_path: Path, monkeypatch) -
     try:
         first = client.get("/api/v1/admin/settings/telemetry").json()
         assert first["telemetry_supported"] is True
+        assert first["hardware_telemetry_enabled"] is True
         assert first["build_info"]["build_type"] == "source_build"
         changed = client.put("/api/v1/admin/settings/telemetry", json={
-            "telemetry_enabled": False, "reset_install_id": True,
+            "telemetry_enabled": False, "hardware_telemetry_enabled": False, "reset_install_id": True,
         }).json()
         assert changed["telemetry_enabled"] is False
+        assert changed["hardware_telemetry_enabled"] is False
         assert changed["anonymous_install_id"] != first["anonymous_install_id"]
         monkeypatch.setattr(settings, "runtime_mode", "self_hosted")
         hosted = client.get("/api/v1/admin/settings/telemetry").json()
         assert hosted["telemetry_supported"] is False
         assert hosted["anonymous_install_id"] is None
+        assert hosted["hardware_telemetry_enabled"] is False
     finally:
         app.dependency_overrides.pop(require_admin_actor, None)

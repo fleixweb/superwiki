@@ -78,6 +78,7 @@ async def check_updates(
 
 class TelemetrySettingsPayload(BaseModel):
     telemetry_enabled: bool | None = None
+    hardware_telemetry_enabled: bool | None = None
     integrity_reporting_enabled: bool | None = None
     reset_install_id: bool = False
 

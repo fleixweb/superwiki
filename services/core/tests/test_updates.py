@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -29,6 +30,47 @@ def test_update_endpoint_requires_admin_auth() -> None:
     from superwiki_core.main import app
 
     assert TestClient(app).get("/api/v1/admin/updates/check").status_code == 401
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode,total,hardware", [
+    ("desktop", True, True), ("desktop", True, False),
+    ("desktop", False, True), ("self_hosted", True, True),
+])
+async def test_worker_hardware_consent_controls_actual_request(
+    tmp_path: Path, monkeypatch, mode: str, total: bool, hardware: bool,
+) -> None:
+    from superwiki_core.application import telemetry
+    from superwiki_core.application.runtime_settings import update_telemetry
+    from superwiki_core.application.updates import UpdateChecker
+
+    cfg = Settings(runtime_mode=mode, storage_root=str(tmp_path), _env_file=None,
+                   update_service_url="https://superwiki.notedock.xyz/v1/apps/superwiki/check")
+    update_telemetry(cfg, {"telemetry_enabled": total, "hardware_telemetry_enabled": hardware,
+                           "integrity_reporting_enabled": False})
+    allowed = mode == "desktop" and total and hardware
+
+    def profile():
+        assert allowed, "Hardware collected without consent"
+        return {"cpu_model": "Core i7", "cpu_cores": 10, "cpu_cores_bucket": "9-12", "ram_gb": 32,
+                "gpu_model": "RTX 40", "os_version": "Windows 11", "disk_type": "SSD"}
+
+    monkeypatch.setattr(telemetry, "hardware_profile", profile)
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json=release("v0.1.0"))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        assert (await UpdateChecker(client=client).check(cfg))["status"] == "ok"
+    params = dict(requests[0].url.params)
+    if allowed:
+        assert params["cpu_cores"] == "10" and params["cpu_cores_bucket"] == "9-12"
+        assert params["gpu_model"] == "RTX 40"
+    else:
+        assert set(params) == ({"v", "mode", "id"} if mode == "desktop" and total else set())
+    assert not {"hostname", "username", "mac", "serial", "path"}.intersection(params)
 
 
 @pytest.mark.parametrize(

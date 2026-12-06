@@ -58,9 +58,17 @@ export function TelemetrySettings() {
         <>
           <div className="settings-row">
             <span><strong id="telemetry-label">匿名使用与环境统计</strong>
-              <small>随机安装 ID、版本、系统与架构，以及内存和 CPU 核心数分桶、脱敏功能事件。</small></span>
+              <small>随机安装 ID、版本与脱敏功能事件；硬件环境统计可单独关闭。</small></span>
             <Switch aria-labelledby="telemetry-label" checked={data.telemetry_enabled} disabled={save.isPending}
               onCheckedChange={(checked) => save.mutate({ telemetry_enabled: checked })} />
+          </div>
+          <div className="settings-row">
+            <span><strong id="hardware-telemetry-label">硬件环境统计</strong>
+              <small id="hardware-telemetry-description">仅上报系统版本、CPU/GPU 系列、内存容量与磁盘类型（SSD/HDD）用于性能优化，绝不收集主机名、MAC 或硬件序列号。</small>
+              {!data.telemetry_enabled && <small>启用匿名使用与环境统计后可设置。</small>}</span>
+            <Switch aria-labelledby="hardware-telemetry-label" aria-describedby="hardware-telemetry-description"
+              checked={data.hardware_telemetry_enabled} disabled={save.isPending || !data.telemetry_enabled}
+              onCheckedChange={(checked) => save.mutate({ hardware_telemetry_enabled: checked })} />
           </div>
           <div className="settings-row">
             <span><strong id="integrity-reporting-label">构建完整性状态上报</strong>
