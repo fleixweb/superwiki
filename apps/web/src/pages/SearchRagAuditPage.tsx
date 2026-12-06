@@ -262,7 +262,7 @@ export function SearchRagAuditPage() {
                           <h2>{item.display_name}</h2>
                           <p className="muted">
                             {item.model_code && (
-                              <span className="model-text">
+                              <span className={/[\u3400-\u9fff]/.test(item.model_code) ? "model-label" : "model-text"}>
                                 {item.model_code}
                               </span>
                             )}{" "}
@@ -387,7 +387,7 @@ export function SearchRagAuditPage() {
                   <strong>{selected?.display_name}</strong>
                   {selected?.model_code && (
                     <p>
-                      <span className="mono-chip">{selected.model_code}</span>
+                      <span className={/[\u3400-\u9fff]/.test(selected.model_code) ? "model-label" : "mono-chip"}>{selected.model_code}</span>
                     </p>
                   )}
                   {block ? (

@@ -511,7 +511,7 @@ export function ImportsReviewPage() {
                   )}
                 </div>
                 {selected.model_code && (
-                  <span className="mono-chip">{selected.model_code}</span>
+                  <span className={/[\u3400-\u9fff]/.test(selected.model_code || "") ? "model-label" : "mono-chip"}>{selected.model_code}</span>
                 )}
               </div>
               {selected.review_warnings?.length ? (

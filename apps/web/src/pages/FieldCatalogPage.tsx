@@ -345,7 +345,7 @@ export function FieldCatalogPage() {
                         <span className="mono-chip">{f.field_key}</span>
                         <span className="muted">{f.value_type}</span>
                         {f.standard_unit && (
-                          <span className="mono-chip">{f.standard_unit}</span>
+                          <span className={/[\u3400-\u9fff]/.test(f.standard_unit || "") ? "model-label" : "mono-chip"}>{f.standard_unit}</span>
                         )}
                         {isCustom && (
                           <span className="badge badge-blue">自定义</span>

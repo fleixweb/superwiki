@@ -34,7 +34,7 @@ export function TelemetrySettings() {
     },
   });
   return (
-    <section className="settings-section telemetry-settings">
+    <section className="settings-section settings-card telemetry-settings">
       <div className="settings-section-head">
         <h3>版本检测、构建与匿名统计</h3>
       </div>

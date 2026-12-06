@@ -487,7 +487,7 @@ export function App() {
                     <Package size={14} />
                     <span className="truncate">{p.display_name}</span>
                     {p.model_code && (
-                      <span className="mono-chip">{p.model_code}</span>
+                      <span className={/[\u3400-\u9fff]/.test(p.model_code) ? "model-label" : "mono-chip"}>{p.model_code}</span>
                     )}
                   </CommandItem>
                 ))}

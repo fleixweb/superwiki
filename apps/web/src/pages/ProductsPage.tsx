@@ -81,6 +81,7 @@ export function ProductsPage({
   const [batchOpen, setBatchOpen] = useState(false);
   const [audience, setAudience] = useState<"internal" | "external">("internal");
   const [detailTab, setDetailTab] = useState("fields");
+  const [showEmptyGroups, setShowEmptyGroups] = useState(false);
   const [name, setName] = useState("");
   const [model, setModel] = useState("");
   const [extraFields, setExtraFields] = useState<ExtraField[]>([]);
@@ -170,6 +171,7 @@ export function ProductsPage({
     (p) => p.latest_status === "draft" && p.latest_version_id,
   );
   const detail = detailQuery.data;
+  useEffect(() => setShowEmptyGroups(false), [productId]);
   useEffect(() => {
     onProductLabelChange?.({ productId, label: detail?.model_code || detail?.display_name || "产品详情" });
   }, [productId, detail?.model_code, detail?.display_name, onProductLabelChange]);
@@ -332,7 +334,7 @@ export function ProductsPage({
             返回列表
           </button>
         ) : (
-          <button className="btn" onClick={() => setCreateOpen(true)}>
+          <button className="btn btn-primary" onClick={() => setCreateOpen(true)}>
             <Plus size={14} />
             新建产品
           </button>
@@ -429,7 +431,7 @@ export function ProductsPage({
               </span>
               <div className="row-flex">
                 <button
-                  className="btn btn-primary"
+                  className={selectedProducts.length > 0 ? "btn" : "btn btn-primary"}
                   onClick={() => {
                     batch.reset();
                     setBatchOpen(true);
@@ -503,38 +505,48 @@ export function ProductsPage({
                         />
                       </td>
                       <td>
-                        <button
-                          className="product-title-button"
-                          onClick={() => {
-                            setAudience("internal");
-                            onProductChange(p.product_id);
-                          }}
-                        >
-                          <strong>{p.display_name}</strong>
-                          {p.model_code ? (
-                            <span className="model-text">{p.model_code}</span>
+                        <div className="product-cell">
+                          {p.images?.[0] ? (
+                            <button
+                              type="button"
+                              className="product-thumb"
+                              aria-label={`预览 ${p.display_name} 图片`}
+                              onClick={() => setPreview(p.images![0])}
+                            >
+                              <AuthImage src={p.images[0].url} alt="" />
+                            </button>
                           ) : (
-                            <span className="muted">— 未提供型号</span>
+                            <span className="product-thumb-placeholder" aria-hidden="true">
+                              <ImagePlus size={15} />
+                            </span>
                           )}
-                        </button>
-                      </td>
-                      <td className="muted">
-                        {p.current_published_version_id ? (
-                          <>
-                            {p.current_published_version_id ===
-                            p.latest_version_id ? (
-                              <span className="version-text">
-                                v{p.latest_version_number}
+                          <button
+                            className="product-title-button"
+                            onClick={() => {
+                              setAudience("internal");
+                              onProductChange(p.product_id);
+                            }}
+                          >
+                            <strong>{p.display_name}</strong>
+                            {p.model_code && (
+                              <span className={/[\u3400-\u9fff]/.test(p.model_code) ? "model-label" : "model-text"}>
+                                {p.model_code}
                               </span>
-                            ) : null}
-                            {p.current_published_version_id ===
-                            p.latest_version_id
-                              ? " · "
-                              : ""}
-                            已发布
-                          </>
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                      <td>
+                        {p.current_published_version_id ? (
+                          <span className="published-version">
+                            <i className="dot dot-green" />
+                            {p.current_published_version_id === p.latest_version_id && (
+                              <span className="version-text">v{p.latest_version_number}</span>
+                            )}
+                            <span>已发布</span>
+                          </span>
                         ) : (
-                          "尚未发布"
+                          <span className="muted">—</span>
                         )}
                       </td>
                       <td className="draft-text">
@@ -547,7 +559,7 @@ export function ProductsPage({
                             {p.current_published_version_id ? "待修改" : "草稿"}
                           </>
                         ) : (
-                          "无待修改草稿"
+                          <span className="muted">—</span>
                         )}
                       </td>
                       <td className="date-col">
@@ -724,15 +736,11 @@ export function ProductsPage({
                   ))}
                 </div>
                 {detailTab === "fields" &&
-                  detailGroups.map((group) => (
+                  detailGroups.filter((group) => group.rows.length > 0).map((group) => (
                     <section className="property-group" key={group.key}>
                       <div className="property-group-title">
                         {group.label}
-                        <span>
-                          {group.rows.length
-                            ? `${group.rows.length} 项已填写`
-                            : "— 未提供"}
-                        </span>
+                        <span>{group.rows.length} 项</span>
                       </div>
                       {group.rows.map((row) => (
                         <div className="property-row" key={row.key}>
@@ -762,6 +770,24 @@ export function ProductsPage({
                       ))}
                     </section>
                   ))}
+                {detailTab === "fields" && detailGroups.some((group) => group.rows.length === 0) && (
+                  <>
+                    <button
+                      type="button"
+                      className="empty-groups-toggle"
+                      aria-expanded={showEmptyGroups}
+                      onClick={() => setShowEmptyGroups((visible) => !visible)}
+                    >
+                      <ChevronRight size={14} className={showEmptyGroups ? "expanded" : ""} />
+                      {showEmptyGroups ? "收起" : "展开其余"} {detailGroups.filter((group) => group.rows.length === 0).length} 个未填写分组
+                    </button>
+                    {showEmptyGroups && detailGroups.filter((group) => group.rows.length === 0).map((group) => (
+                      <section className="property-group property-group-empty" key={group.key}>
+                        <div className="property-group-title">{group.label}<span>— 未提供</span></div>
+                      </section>
+                    ))}
+                  </>
+                )}
                 {detailTab === "images" && (
                   <>
                     <h3>图片与资料</h3>
@@ -843,15 +869,18 @@ export function ProductsPage({
                   ) : (
                     <div className="image-empty">— 未提供产品图片</div>
                   )}
-                  <div className="image-caption">
-                    {detailImages[0]?.role === "catalog_card" ? (
-                      <>
-                        <Lock size={12} />
-                        原始资料图 · 仅内部
-                      </>
-                    ) : (
-                      "产品图库"
-                    )}
+                  <div className="image-actions">
+                    <div className="image-caption inline-meta">
+                      {detailImages[0]?.role === "catalog_card" ? (
+                        <>
+                          <Lock size={12} />
+                          原始资料图 · 仅内部
+                        </>
+                      ) : (
+                        "产品图库"
+                      )}
+                    </div>
+                    {audience === "internal" && imageUpload(detail.product_id)}
                   </div>
                   {detailImages.length > 1 && (
                     <div className="image-strip">
@@ -869,7 +898,6 @@ export function ProductsPage({
                       ))}
                     </div>
                   )}
-                  {audience === "internal" && imageUpload(detail.product_id)}
                 </section>
                 <section>
                   <h3>原始依据</h3>
@@ -877,11 +905,13 @@ export function ProductsPage({
                     .filter((img) => img.role === "catalog_card")
                     .map((img) => (
                       <div className="evidence-card" key={img.asset_id}>
-                        <strong>{img.filename || "原始资料图片"}</strong>
-                        <p className="muted">
-                          <Lock size={12} />
-                          仅内部可见
-                        </p>
+                        <div className="evidence-card-meta">
+                          <strong>{img.filename || "原始资料图片"}</strong>
+                          <span className="muted inline-meta">
+                            <Lock size={12} />
+                            仅内部可见
+                          </span>
+                        </div>
                         <button className="btn" onClick={() => setPreview(img)}>
                           <Eye size={14} />
                           打开原资料图片

@@ -76,7 +76,7 @@ function providerBadge(provider: string): { label: string; className: string } {
     };
   }
   return {
-    label: "零配置纯本地检索（结构化 + 分词 + 型号）",
+    label: "纯本地关键词检索",
     className: "badge-amber",
   };
 }
@@ -189,7 +189,7 @@ export function SettingsMcpPage() {
       <PageActions>
         <button
           type="button"
-          className="btn"
+          className="btn btn-primary"
           disabled={rebuildMutation.isPending || isLoading}
           onClick={() => rebuildMutation.mutate()}
         >
@@ -206,6 +206,9 @@ export function SettingsMcpPage() {
           <strong className={`badge ${activeBadge.className}`}>
             {activeBadge.label}
           </strong>
+          {settings?.active_provider === "none" && (
+            <small className="settings-status-detail">结构化 · 中文分词 · 型号匹配</small>
+          )}
         </div>
         <div>
           <span>生效模型</span>
@@ -244,7 +247,7 @@ export function SettingsMcpPage() {
       )}
 
       <TelemetrySettings />
-      <section className="settings-section">
+      <section className="settings-section settings-card">
         <div className="settings-section-head">
           <h3>Embedding 检索</h3>
           <p>选择语义检索的运行方式。关键词、型号和结构化检索始终可用。</p>
@@ -470,7 +473,7 @@ export function SettingsMcpPage() {
           </span>
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn"
             disabled={saveMutation.isPending}
             onClick={() => {
               setSaveNotice(null);
@@ -483,7 +486,7 @@ export function SettingsMcpPage() {
         </div>
       </section>
 
-      <section className="settings-section">
+      <section className="settings-section settings-card">
         <div className="settings-section-head">
           <h3>AI 工具连接</h3>
           <p>为桌面 AI 客户端生成本地 MCP 配置。</p>
