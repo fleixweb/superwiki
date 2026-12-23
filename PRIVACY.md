@@ -27,8 +27,8 @@ SuperWiki 个人桌面版采用本地优先架构：你的产品数据、参数�
 ### 5. 本地日志与备份
 应用会在本机保留故障排查与操作审计所需的必要本地日志；你可随时在「系统设置」中导出或恢复完整本地备份，拥有数据的完全控制权。
 
-### 6. 无广告、不出售数据
-SuperWiki 不向用户投放广告，也不向任何第三方出售或出租用户数据。
+### 6. 不出售用户数据与免费版信息展示
+SuperWiki 绝不向任何第三方出售或出租你的产品、客户或业务数据，亦不会将你的本地业务资料用于广告画像或精准推送。为维持个人桌面版的长期免费提供，软件内可能会在合适位置展示官方通知、合作伙伴推荐或商业广告；相关内容不依赖你的本地产品数据生成。付费商业版不包含广告。
 
 ### 7. 联系方式
 有关本隐私政策的疑问，请联系作者 **Fleix**（邮箱：`45186482@qq.com`，官方仓库：https://github.com/fleixweb/superwiki）。
@@ -58,8 +58,8 @@ Information, contact email, and screenshots entered on the Issue Feedback page a
 ### 5. Local Logs & Backups
 SuperWiki stores necessary diagnostic and audit logs locally on your machine. You can export or restore full local backups at any time from Settings and retain full control over your data.
 
-### 6. No Advertising or Data Sales
-SuperWiki displays no advertisements and never sells or rents user data to any third party.
+### 6. No Data Sales & Free Edition Notices
+SuperWiki never sells or rents your product, customer, or business data to any third party, and never uses your local business data for ad profiling or targeted advertising. To support the ongoing free availability of the Personal Desktop Edition, the software may display official notices, partner recommendations, or commercial advertisements in appropriate areas; such content is not generated from your local product data. Paid commercial editions contain no advertisements.
 
 ### 7. Contact
 For questions regarding this Privacy Policy, contact **Fleix** at `45186482@qq.com` (official repository: https://github.com/fleixweb/superwiki).
