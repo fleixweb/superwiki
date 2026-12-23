@@ -1,0 +1,40 @@
+SuperWiki
+Copyright (c) 2026 Fleix. All rights reserved.
+
+Original publisher / 原始发布方: Fleix
+Contact / 联系方式: 45186482@qq.com
+Official repository / 官方仓库: https://github.com/fleixweb/superwiki
+
+---
+[English]
+
+SuperWiki is proprietary, closed-source software. All rights, title, and
+interest in the software, source code, compiled binaries, user interface,
+and algorithms are reserved by Fleix.
+
+The Personal Desktop Edition is provided free of charge for individual
+foreign-trade professionals subject to the Terms of Use (TERMS.md).
+Reverse engineering, decompilation, modification, unauthorized redistribution,
+commercial team deployment, hosted service operation, or inclusion in paid
+third-party deliverables is prohibited without prior written authorization
+from Fleix.
+
+Third-party open-source components and runtimes included with the desktop
+distribution remain subject to their respective licenses as listed in
+THIRD-PARTY-LICENSES.md. User-imported product materials and media remain
+the property and responsibility of their respective owners.
+
+---
+[中文说明]
+
+SuperWiki 为闭源商业软件，版权归 Fleix 所有并保留全部权利。软件源码、
+编译产物、界面设计与相关算法的所有权均归版权持有人所有。
+
+SuperWiki 个人桌面版面向外贸行业个人用户提供免费使用权，使用须遵守
+《使用条款》（TERMS.md）。未经版权持有人书面许可，严禁进行反编译、
+逆向分析、修改、二次分发、商业团队部署、托管服务运行或纳入第三方收费
+交付物。
+
+桌面安装包中所含第三方开源组件及运行时均遵循各自许可协议，详见
+THIRD-PARTY-LICENSES.md。用户自行导入的产品资料与图片之权属及合规
+责任仍归相应权利人所有。
