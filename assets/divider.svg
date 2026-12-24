@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="3" viewBox="0 0 960 3" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="brand">
+      <stop stop-color="#7c3aed" stop-opacity="0"/>
+      <stop offset=".16" stop-color="#7c3aed"/>
+      <stop offset=".42" stop-color="#4f46e5"/>
+      <stop offset=".62" stop-color="#2563eb"/>
+      <stop offset=".84" stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#0ea5e9" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="960" height="3" fill="url(#brand)"/>
+</svg>
