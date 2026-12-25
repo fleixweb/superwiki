@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>SuperWiki · 外贸知识库</h1>
+<h1><img src="assets/brand-icon.png" alt="SuperWiki 项目 Logo" width="52" height="52" align="absmiddle" style="vertical-align: middle;" />&nbsp; SuperWiki · 外贸知识库</h1>
 
 <p><strong>Your Products. Your Knowledge. Any AI.</strong></p>
 
@@ -50,6 +50,10 @@ SuperWiki 通过本地 MCP（Model Context Protocol）连接 **Codex / ChatGPT D
 
 - **Windows**　请在 [GitHub Releases](https://github.com/fleixweb/superwiki/releases) 查看发布状态。安装包上架后，在版本的 Assets 中下载 `.exe`。
 - **macOS**　`.dmg` 安装包计划于 **2027 年元旦后**发布，暂未提供下载。
+
+**Windows 安装**　下载 `.exe` 安装包后，右键点击并选择「以管理员身份运行」，然后按提示完成安装。
+
+**使用内置 AI 助手前，请先在本机安装并完成初始化对应的客户端：Claude 助手需要 Claude Code CLI，Codex 助手需要 Codex CLI，Antigravity（AGY）助手需要 AGY CLI，DSH 助手使用 DSH Web UI 版本。**
 
 安装好 SuperWiki 后，三步就能查到自己的产品。
 

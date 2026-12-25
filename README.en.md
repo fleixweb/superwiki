@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>SuperWiki · Foreign Trade Knowledge Base</h1>
+<h1><img src="assets/brand-icon.png" alt="SuperWiki project logo" width="52" height="52" align="absmiddle" style="vertical-align: middle;" />&nbsp; SuperWiki · Foreign Trade Knowledge Base</h1>
 
 <p><strong>Your Products. Your Knowledge. Any AI.</strong></p>
 
@@ -50,6 +50,10 @@ SuperWiki connects to **Codex / ChatGPT Desktop, DSH (DeepSeek Harness), Antigra
 
 - **Windows** — Open [GitHub Releases](https://github.com/fleixweb/superwiki/releases) to check availability. Once published, download the `.exe` installer under Assets.
 - **macOS** — The `.dmg` installer is planned for release **after January 1, 2027**. It is not yet available.
+
+**Windows installation.** After downloading the `.exe` installer, right-click it, select **Run as administrator**, and follow the prompts to install SuperWiki.
+
+**Before using a built-in AI assistant, install and initialize its matching client on this computer. The Claude assistant requires Claude Code CLI, the Codex assistant requires Codex CLI, the Antigravity (AGY) assistant requires AGY CLI, and the DSH assistant uses the DSH Web UI version.**
 
 Try your first product lookup in three steps.
 
